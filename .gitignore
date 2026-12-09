@@ -1,0 +1,8 @@
+.gradle/
+build/
+*/build/
+local.properties
+*.iml
+.DS_Store
+# template.apk is replaced by CI with the freshly built :shell APK.
+# The committed file is only a placeholder so the :app module compiles anywhere.
