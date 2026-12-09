@@ -14,6 +14,7 @@ class PreviewActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.lightStatusBar(this)
         title = "Preview • প্রিভিউ"
 
         val root = Ui.root(this)

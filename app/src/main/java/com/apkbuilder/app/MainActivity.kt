@@ -17,6 +17,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.lightStatusBar(this)
 
         val root = Ui.root(this)
 
@@ -33,7 +34,7 @@ class MainActivity : Activity() {
         hero.addView(heroTitle)
         val heroSub = Ui.subtitle(
             this,
-            "HTML, CSS, JavaScript paste করুন — অথবা .html / .css / .js ফাইল কিংবা পুরো প্রজেক্ট ZIP ইমপোর্ট করুন\nTurn your code into a real Android app — right on this phone."
+            "Single HTML ফাইলের পুরো কোড paste করুন, আলাদা HTML / CSS / JavaScript লিখুন — অথবা ফাইল / প্রজেক্ট ZIP ইমপোর্ট করুন\nTurn your code into a real Android app — right on this phone."
         )
         val subLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,

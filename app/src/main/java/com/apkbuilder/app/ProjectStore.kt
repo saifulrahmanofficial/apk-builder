@@ -12,7 +12,10 @@ data class Project(
     var css: String,
     var js: String,
     var fullscreen: Boolean,
-    var updatedAt: Long
+    var updatedAt: Long,
+    /** V1.2: true = the code is one complete single-file HTML document pasted
+     *  into the single-file field (html holds it; css/js are not applied). */
+    var singleFile: Boolean = false
 )
 
 object ProjectStore {
@@ -47,7 +50,9 @@ object ProjectStore {
             css = o.optString("css", ""),
             js = o.optString("js", ""),
             fullscreen = o.optBoolean("fullscreen", false),
-            updatedAt = o.optLong("updatedAt", 0L)
+            updatedAt = o.optLong("updatedAt", 0L),
+            // Older saved projects have no such key — they are tab-mode projects.
+            singleFile = o.optBoolean("singleFile", false)
         )
     }
 
@@ -61,6 +66,7 @@ object ProjectStore {
         o.put("css", project.css)
         o.put("js", project.js)
         o.put("fullscreen", project.fullscreen)
+        o.put("singleFile", project.singleFile)
         o.put("updatedAt", project.updatedAt)
         fileFor(context, project.id).writeText(o.toString())
     }

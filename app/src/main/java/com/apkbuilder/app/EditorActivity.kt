@@ -37,14 +37,25 @@ class EditorActivity : Activity() {
     private lateinit var htmlInput: EditText
     private lateinit var cssInput: EditText
     private lateinit var jsInput: EditText
+    private lateinit var singleInput: EditText
+    private lateinit var singleContainer: LinearLayout
+    private lateinit var tabsContainer: LinearLayout
+    private lateinit var modeSingleBox: LinearLayout
+    private lateinit var modeTabsBox: LinearLayout
+    private lateinit var modeSingleMark: TextView
+    private lateinit var modeTabsMark: TextView
     private lateinit var tabLabel: TextView
     private lateinit var importStatus: TextView
     private val tabButtons = mutableListOf<Button>()
 
     private var currentTab = 0 // 0=HTML 1=CSS 2=JS
 
+    /** V1.2: true = "Paste Single HTML Code" mode; false = separate tabs mode. */
+    private var pasteMode = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Ui.lightStatusBar(this)
 
         val existingId = intent.getStringExtra(EXTRA_PROJECT_ID)
         project = if (existingId != null) {
@@ -121,8 +132,8 @@ class EditorActivity : Activity() {
             Ui.subtitle(
                 this,
                 "একটাই .html ফাইল সিলেক্ট করুন — CSS ও JavaScript ওই ফাইলের ভিতরেই থাকে। " +
-                    "এটা নিলে আলাদা CSS/JS ট্যাব খালি হয়ে যাবে।\n" +
-                    "One complete .html file — its inline CSS/JS stays inside it, so the separate CSS/JS tabs are cleared.",
+                    "ফাইলটা নিচের “Paste Single HTML Code” মোডে খুলবে।\n" +
+                    "One complete .html file — it opens in the “Paste Single HTML Code” mode below, ready to Build.",
                 13f
             )
         )
@@ -179,10 +190,76 @@ class EditorActivity : Activity() {
         importCard.addView(importStatus)
         scrollContent.addView(importCard)
 
-        // ---- Code card with segmented tabs ----
+        // ---- Code card: first choose HOW the code is added (V1.2) ----
         val codeCard = Ui.card(this, 16)
         codeCard.addView(Ui.cardTitle(this, "🧩  Code"))
-        codeCard.addView(Ui.subtitle(this, "আপনার HTML / CSS / JavaScript কোড", 13.5f))
+        codeCard.addView(Ui.subtitle(this, "আপনার কোড — দুইভাবে দেওয়া যায়, যেটা সুবিধা সেটা বেছে নিন", 13.5f))
+
+        val modeLabel = Ui.label(this, "How will you add the code? • কীভাবে কোড দেবেন?")
+        modeLabel.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 2))
+        codeCard.addView(modeLabel)
+
+        // Mode A — paste ONE complete single-file HTML document.
+        modeSingleBox = Ui.modeOption(this)
+        modeSingleBox.addView(Ui.optionTitle(this, "📋  Paste Single HTML Code"))
+        modeSingleBox.addView(
+            Ui.subtitle(
+                this,
+                "একটাই পুরো HTML ফাইলের কোড এখানে সরাসরি পেস্ট করুন — CSS ও JavaScript ওই কোডের ভিতরেই থাকে, আলাদা কিছু লাগবে না।\n" +
+                    "Paste one complete HTML document (with <html>…</html>) — everything is inside that single file.",
+                13f
+            )
+        )
+        modeSingleMark = Ui.modeMark(this)
+        modeSingleBox.addView(modeSingleMark)
+        modeSingleBox.setOnClickListener { setMode(single = true) }
+        codeCard.addView(modeSingleBox)
+
+        // Mode B — separate HTML / CSS / JavaScript tabs.
+        modeTabsBox = Ui.modeOption(this)
+        modeTabsBox.addView(Ui.optionTitle(this, "🧩  Separate HTML / CSS / JS"))
+        modeTabsBox.addView(
+            Ui.subtitle(
+                this,
+                "আলাদা আলাদা কোড থাকলে — HTML, CSS আর JavaScript আলাদা ট্যাবে লিখুন বা পেস্ট করুন।\n" +
+                    "Write or paste HTML, CSS and JavaScript in their own separate tabs.",
+                13f
+            )
+        )
+        modeTabsMark = Ui.modeMark(this)
+        modeTabsBox.addView(modeTabsMark)
+        modeTabsBox.setOnClickListener { setMode(single = false) }
+        codeCard.addView(modeTabsBox)
+
+        // Pane A — the one big single-file field.
+        singleContainer = LinearLayout(this)
+        singleContainer.orientation = LinearLayout.VERTICAL
+        val singleHelp = Ui.subtitle(
+            this,
+            "👇 নিচের বড় ঘরে পুরো single-file HTML কোডটা পেস্ট করুন — তারপর Preview বা BUILD APK চাপুন, ব্যাস।\n" +
+                "Paste the whole file below, then tap Preview or BUILD APK — that's all.",
+            13.5f
+        )
+        val singleHelpLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        singleHelpLp.topMargin = Ui.dp(this, 14)
+        singleHelpLp.bottomMargin = Ui.dp(this, 8)
+        singleHelp.layoutParams = singleHelpLp
+        singleContainer.addView(singleHelp)
+        singleInput = Ui.codeInput(
+            this,
+            "Paste the COMPLETE single HTML file here — from <!DOCTYPE html> or <html> … to </html>"
+        )
+        singleInput.minLines = 18
+        singleContainer.addView(singleInput)
+        codeCard.addView(singleContainer)
+
+        // Pane B — the segmented HTML / CSS / JS tabs.
+        tabsContainer = LinearLayout(this)
+        tabsContainer.orientation = LinearLayout.VERTICAL
+        codeCard.addView(tabsContainer)
 
         val tabRow = Ui.tabBar(this)
         val tabNames = arrayOf("HTML", "CSS", "JavaScript")
@@ -192,7 +269,7 @@ class EditorActivity : Activity() {
             tabButtons.add(tabButton)
             tabRow.addView(tabButton)
         }
-        codeCard.addView(tabRow)
+        tabsContainer.addView(tabRow)
 
         tabLabel = TextView(this)
         tabLabel.setTextColor(Ui.MUTED)
@@ -204,19 +281,22 @@ class EditorActivity : Activity() {
         tabLabelLp.topMargin = Ui.dp(this, 10)
         tabLabelLp.bottomMargin = Ui.dp(this, 8)
         tabLabel.layoutParams = tabLabelLp
-        codeCard.addView(tabLabel)
+        tabsContainer.addView(tabLabel)
 
-        htmlInput = Ui.codeInput(this, "Paste your HTML here — a full single HTML file (with <html>…</html>) also works on its own")
+        htmlInput = Ui.codeInput(this, "Paste your HTML here — page content, or a full HTML document")
         htmlInput.setText(project.html)
         cssInput = Ui.codeInput(this, "Paste your CSS here (without <style> tags)")
         cssInput.setText(project.css)
         jsInput = Ui.codeInput(this, "Paste your JavaScript here (without <script> tags)")
         jsInput.setText(project.js)
-        codeCard.addView(htmlInput)
-        codeCard.addView(cssInput)
-        codeCard.addView(jsInput)
+        tabsContainer.addView(htmlInput)
+        tabsContainer.addView(cssInput)
+        tabsContainer.addView(jsInput)
         scrollContent.addView(codeCard)
         showTab(0)
+        // Restore the mode this project was saved in (single-file paste vs tabs).
+        singleInput.setText(project.html)
+        setMode(single = project.singleFile)
 
         // ---- Actions card ----
         val actionsCard = Ui.card(this, 16)
@@ -230,7 +310,7 @@ class EditorActivity : Activity() {
         actionsCard.addView(Ui.secondaryButton(this, "👁️  Live Preview • লাইভ দেখুন") {
             collectIntoProject()
             ProjectStore.save(this, project)
-            val doc = DocCombiner.combine(project.html, project.css, project.js)
+            val doc = effectiveDoc()
             File(cacheDir, "preview.html").writeText(doc)
             startActivity(Intent(this, PreviewActivity::class.java))
         })
@@ -270,6 +350,49 @@ class EditorActivity : Activity() {
             fullscreen = false,
             updatedAt = 0L
         )
+    }
+
+    /**
+     * Switches between "Paste Single HTML Code" and the separate tabs.
+     * The single-file field and the HTML tab share the same underlying HTML:
+     * switching copies the text across, so nothing the user typed is lost.
+     * In single mode the separate CSS/JS tab contents are kept (hidden) but
+     * are NOT applied — the single file already contains its own CSS/JS.
+     */
+    private fun setMode(single: Boolean) {
+        if (single == pasteMode && ::singleInput.isInitialized) {
+            // Re-tap of the active mode: just refresh styling/visibility.
+            applyModeVisibility()
+            return
+        }
+        if (::singleInput.isInitialized && ::htmlInput.isInitialized) {
+            if (single) {
+                singleInput.setText(htmlInput.text.toString())
+            } else {
+                htmlInput.setText(singleInput.text.toString())
+            }
+        }
+        pasteMode = single
+        applyModeVisibility()
+    }
+
+    private fun applyModeVisibility() {
+        singleContainer.visibility = if (pasteMode) View.VISIBLE else View.GONE
+        tabsContainer.visibility = if (pasteMode) View.GONE else View.VISIBLE
+        Ui.styleModeOption(this, modeSingleBox, selected = pasteMode)
+        Ui.styleModeOption(this, modeTabsBox, selected = !pasteMode)
+        modeSingleMark.text = if (pasteMode) "✓ Selected • এটাই সিলেক্ট হয়েছে" else ""
+        modeTabsMark.text = if (!pasteMode) "✓ Selected • এটাই সিলেক্ট হয়েছে" else ""
+    }
+
+    /** The exact document Preview and Build use — identical for both modes. */
+    private fun effectiveDoc(): String {
+        return if (pasteMode) {
+            // One complete file: it is used exactly as pasted, nothing merged in.
+            DocCombiner.combine(project.html, "", "")
+        } else {
+            DocCombiner.combine(project.html, project.css, project.js)
+        }
     }
 
     private fun showTab(index: Int) {
@@ -314,25 +437,31 @@ class EditorActivity : Activity() {
                 REQ_SINGLE_HTML -> {
                     val text = FileImporter.readText(this, uri)
                     val name = FileImporter.displayName(this, uri)
+                    // A single file belongs in the "Paste Single HTML Code" mode:
+                    // switch to it and show the file's content in the big field.
+                    setMode(single = true)
+                    singleInput.setText(text)
                     htmlInput.setText(text)
                     // Standalone single file: its CSS/JS live inside it, so the
                     // separate tabs are cleared to avoid double-applying styles.
                     cssInput.setText("")
                     jsInput.setText("")
-                    showTab(0)
-                    finishImport("✅ Single HTML loaded: $name — CSS/JS tabs cleared (everything is inside this one file).\nএকটাই HTML ফাইল লোড হয়েছে — আলাদা CSS/JS ট্যাব খালি করা হয়েছে।")
+                    finishImport("✅ Single HTML loaded: $name — it is open in “Paste Single HTML Code” mode, ready to Build.\nএকটাই HTML ফাইল লোড হয়েছে — “Paste Single HTML Code” মোডে খোলা আছে, এখন Build করা যাবে।")
                 }
                 REQ_PART_HTML -> {
+                    setMode(single = false)
                     htmlInput.setText(FileImporter.readText(this, uri))
                     showTab(0)
                     finishImport("✅ HTML loaded: ${FileImporter.displayName(this, uri)} → HTML tab\nHTML ফাইল HTML ট্যাবে বসেছে।")
                 }
                 REQ_PART_CSS -> {
+                    setMode(single = false)
                     cssInput.setText(FileImporter.readText(this, uri))
                     showTab(1)
                     finishImport("✅ CSS loaded: ${FileImporter.displayName(this, uri)} → CSS tab\nCSS ফাইল CSS ট্যাবে বসেছে।")
                 }
                 REQ_PART_JS -> {
+                    setMode(single = false)
                     jsInput.setText(FileImporter.readText(this, uri))
                     showTab(2)
                     finishImport("✅ JavaScript loaded: ${FileImporter.displayName(this, uri)} → JavaScript tab\nJS ফাইল JavaScript ট্যাবে বসেছে।")
@@ -344,6 +473,7 @@ class EditorActivity : Activity() {
                         finishImport("⚠️ No .html, .css or .js file found inside that ZIP.\nZIP-এর ভিতরে কোনো HTML/CSS/JS ফাইল পাওয়া যায়নি।")
                         return
                     }
+                    setMode(single = false)
                     if (result.html != null) htmlInput.setText(result.html)
                     if (result.css != null) cssInput.setText(result.css)
                     if (result.js != null) jsInput.setText(result.js)
@@ -368,9 +498,14 @@ class EditorActivity : Activity() {
         project.name = nameInput.text.toString().ifBlank { "Untitled Project" }
         project.appName = appNameInput.text.toString().ifBlank { "My App" }
         project.fullscreen = fullscreenBox.isChecked
+        // In single-file mode the big paste field is the source of the HTML.
+        if (pasteMode) {
+            htmlInput.setText(singleInput.text.toString())
+        }
         project.html = htmlInput.text.toString()
         project.css = cssInput.text.toString()
         project.js = jsInput.text.toString()
+        project.singleFile = pasteMode
     }
 
     private fun buildApk() {
@@ -400,7 +535,7 @@ class EditorActivity : Activity() {
         progress.window?.setBackgroundDrawableResource(android.R.color.transparent)
         progress.show()
 
-        val doc = DocCombiner.combine(project.html, project.css, project.js)
+        val doc = effectiveDoc()
         val appContext = applicationContext
         val snapshot = project.copy()
         Thread {
