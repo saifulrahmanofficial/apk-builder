@@ -47,9 +47,9 @@ jobs:
           name: apk-builder
           path: app/build/outputs/apk/debug/*.apk
 
-      - name: Publish release v1.0 with builder APK
+      - name: Publish release v1.1 with builder APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0
-          name: APK Builder v1.0
+          tag_name: v1.1
+          name: APK Builder v1.1
           files: app/build/outputs/apk/debug/*.apk
