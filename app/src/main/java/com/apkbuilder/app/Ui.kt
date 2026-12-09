@@ -293,6 +293,57 @@ object Ui {
         return bar
     }
 
+    /**
+     * Inset sub-card used inside a card for one grouped option (e.g. one import
+     * method): darker inset surface, border, 16dp corners, its own padding.
+     */
+    fun optionCard(activity: Activity): LinearLayout {
+        noteDensity(activity)
+        val box = LinearLayout(activity)
+        box.orientation = LinearLayout.VERTICAL
+        box.background = rounded(INSET, CONTROL_RADIUS, BORDER)
+        val pad = dp(activity, 14)
+        box.setPadding(pad, pad, pad, pad)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(activity, 12)
+        box.layoutParams = lp
+        return box
+    }
+
+    /** Bold option heading inside an [optionCard]. */
+    fun optionTitle(activity: Activity, text: String): TextView {
+        val tv = TextView(activity)
+        tv.text = text
+        tv.setTextColor(TEXT)
+        tv.textSize = 16.5f
+        tv.typeface = Typeface.DEFAULT_BOLD
+        return tv
+    }
+
+    /** Large import action button — tall tap target, high-surface fill, accent border. */
+    fun importButton(activity: Activity, text: String, onClick: (View) -> Unit): Button {
+        noteDensity(activity)
+        val b = Button(activity)
+        b.text = text
+        b.textSize = 16.5f
+        b.typeface = Typeface.DEFAULT_BOLD
+        b.isAllCaps = false
+        b.setTextColor(TEXT)
+        b.background = rounded(SURFACE_HIGH, CONTROL_RADIUS, ACCENT_DEEP)
+        b.elevation = dp(activity, 3).toFloat()
+        b.setOnClickListener(onClick)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(activity, 54)
+        )
+        lp.topMargin = dp(activity, 10)
+        b.layoutParams = lp
+        return b
+    }
+
     /** Danger (destructive) button — e.g. Delete confirmations. */
     fun dangerButton(activity: Activity, text: String, onClick: (View) -> Unit): Button {
         noteDensity(activity)

@@ -33,7 +33,7 @@ class MainActivity : Activity() {
         hero.addView(heroTitle)
         val heroSub = Ui.subtitle(
             this,
-            "HTML, CSS, JavaScript paste করে নিজের Android অ্যাপ বানান\nTurn your code into a real Android app — right on this phone."
+            "HTML, CSS, JavaScript paste করুন — অথবা .html / .css / .js ফাইল কিংবা পুরো প্রজেক্ট ZIP ইমপোর্ট করুন\nTurn your code into a real Android app — right on this phone."
         )
         val subLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,

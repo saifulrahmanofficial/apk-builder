@@ -14,12 +14,20 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import java.io.ByteArrayInputStream
 import java.io.File
 
 class EditorActivity : Activity() {
 
     companion object {
         const val EXTRA_PROJECT_ID = "project_id"
+
+        // Document-picker request codes (V1.1 file import).
+        private const val REQ_SINGLE_HTML = 1001
+        private const val REQ_PART_HTML = 1002
+        private const val REQ_PART_CSS = 1003
+        private const val REQ_PART_JS = 1004
+        private const val REQ_ZIP = 1005
     }
 
     private lateinit var project: Project
@@ -30,6 +38,7 @@ class EditorActivity : Activity() {
     private lateinit var cssInput: EditText
     private lateinit var jsInput: EditText
     private lateinit var tabLabel: TextView
+    private lateinit var importStatus: TextView
     private val tabButtons = mutableListOf<Button>()
 
     private var currentTab = 0 // 0=HTML 1=CSS 2=JS
@@ -99,6 +108,76 @@ class EditorActivity : Activity() {
         fullscreenBox.setPadding(Ui.dp(this, 4), Ui.dp(this, 6), 0, Ui.dp(this, 2))
         settingsCard.addView(fullscreenBox)
         scrollContent.addView(settingsCard)
+
+        // ---- Import card (V1.1): three clearly separated ways to bring code in ----
+        val importCard = Ui.card(this, 16)
+        importCard.addView(Ui.cardTitle(this, "📥  Import Files"))
+        importCard.addView(Ui.subtitle(this, "ফাইল থেকে কোড আনুন — টাইপ না করেও অ্যাপ বানানো যাবে", 13.5f))
+
+        // Option 1 — one single HTML file (everything inline in that one file).
+        val singleBox = Ui.optionCard(this)
+        singleBox.addView(Ui.optionTitle(this, "1 · Single HTML File"))
+        singleBox.addView(
+            Ui.subtitle(
+                this,
+                "একটাই .html ফাইল সিলেক্ট করুন — CSS ও JavaScript ওই ফাইলের ভিতরেই থাকে। " +
+                    "এটা নিলে আলাদা CSS/JS ট্যাব খালি হয়ে যাবে।\n" +
+                    "One complete .html file — its inline CSS/JS stays inside it, so the separate CSS/JS tabs are cleared.",
+                13f
+            )
+        )
+        singleBox.addView(Ui.importButton(this, "📄  Pick Single HTML File • HTML ফাইল নিন") {
+            pickFile(REQ_SINGLE_HTML, "text/html", arrayOf("text/html", "text/htm", "application/xhtml+xml"))
+        })
+        importCard.addView(singleBox)
+
+        // Option 2 — separate HTML / CSS / JS files, each into its own tab.
+        val partsBox = Ui.optionCard(this)
+        partsBox.addView(Ui.optionTitle(this, "2 · Separate Files"))
+        partsBox.addView(
+            Ui.subtitle(
+                this,
+                "আলাদা আলাদা ফাইল থাকলে প্রতিটা তার নিজের ট্যাবে যাবে।\n" +
+                    "Pick each file on its own — HTML, CSS and JavaScript land in their matching tabs.",
+                13f
+            )
+        )
+        partsBox.addView(Ui.importButton(this, "🧩  Pick HTML File • HTML নিন") {
+            pickFile(REQ_PART_HTML, "text/html", arrayOf("text/html", "text/htm", "application/xhtml+xml"))
+        })
+        partsBox.addView(Ui.importButton(this, "🎨  Pick CSS File • CSS নিন") {
+            pickFile(REQ_PART_CSS, "text/css", arrayOf("text/css"))
+        })
+        partsBox.addView(Ui.importButton(this, "⚡  Pick JavaScript File • JS নিন") {
+            pickFile(REQ_PART_JS, "text/javascript", arrayOf("text/javascript", "application/javascript"))
+        })
+        importCard.addView(partsBox)
+
+        // Option 3 — a whole project ZIP.
+        val zipBox = Ui.optionCard(this)
+        zipBox.addView(Ui.optionTitle(this, "3 · Project ZIP"))
+        zipBox.addView(
+            Ui.subtitle(
+                this,
+                "পুরো প্রজেক্টের .zip ফাইল দিন — ভিতরের index.html, CSS আর JS নিজে নিজে ট্যাবে বসে যাবে।\n" +
+                    "One .zip with your project — index.html, .css and .js files inside are extracted into the tabs automatically.",
+                13f
+            )
+        )
+        zipBox.addView(Ui.importButton(this, "🗜️  Pick Project ZIP • ZIP ফাইল নিন") {
+            pickFile(REQ_ZIP, "application/zip", arrayOf("application/zip", "application/x-zip-compressed"))
+        })
+        importCard.addView(zipBox)
+
+        importStatus = Ui.subtitle(this, "No file imported yet • এখনো কোনো ফাইল ইমপোর্ট হয়নি", 13f)
+        val statusLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        statusLp.topMargin = Ui.dp(this, 12)
+        importStatus.layoutParams = statusLp
+        importCard.addView(importStatus)
+        scrollContent.addView(importCard)
 
         // ---- Code card with segmented tabs ----
         val codeCard = Ui.card(this, 16)
@@ -206,6 +285,83 @@ class EditorActivity : Activity() {
             1 -> "CSS — styles only, no <style> tags needed"
             else -> "JavaScript — code only, no <script> tags needed"
         }
+    }
+
+    // ---------- V1.1 file import ----------
+
+    /** Opens the system document picker — no storage permission needed. */
+    private fun pickFile(requestCode: Int, type: String, extraMimeTypes: Array<String>) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            this.type = type
+            putExtra(Intent.EXTRA_MIME_TYPES, extraMimeTypes)
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, requestCode)
+        } catch (e: Exception) {
+            Toast.makeText(this, "No file picker available: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            when (requestCode) {
+                REQ_SINGLE_HTML -> {
+                    val text = FileImporter.readText(this, uri)
+                    val name = FileImporter.displayName(this, uri)
+                    htmlInput.setText(text)
+                    // Standalone single file: its CSS/JS live inside it, so the
+                    // separate tabs are cleared to avoid double-applying styles.
+                    cssInput.setText("")
+                    jsInput.setText("")
+                    showTab(0)
+                    finishImport("✅ Single HTML loaded: $name — CSS/JS tabs cleared (everything is inside this one file).\nএকটাই HTML ফাইল লোড হয়েছে — আলাদা CSS/JS ট্যাব খালি করা হয়েছে।")
+                }
+                REQ_PART_HTML -> {
+                    htmlInput.setText(FileImporter.readText(this, uri))
+                    showTab(0)
+                    finishImport("✅ HTML loaded: ${FileImporter.displayName(this, uri)} → HTML tab\nHTML ফাইল HTML ট্যাবে বসেছে।")
+                }
+                REQ_PART_CSS -> {
+                    cssInput.setText(FileImporter.readText(this, uri))
+                    showTab(1)
+                    finishImport("✅ CSS loaded: ${FileImporter.displayName(this, uri)} → CSS tab\nCSS ফাইল CSS ট্যাবে বসেছে।")
+                }
+                REQ_PART_JS -> {
+                    jsInput.setText(FileImporter.readText(this, uri))
+                    showTab(2)
+                    finishImport("✅ JavaScript loaded: ${FileImporter.displayName(this, uri)} → JavaScript tab\nJS ফাইল JavaScript ট্যাবে বসেছে।")
+                }
+                REQ_ZIP -> {
+                    val bytes = FileImporter.readBytes(this, uri)
+                    val result = ZipImporter.extract(ByteArrayInputStream(bytes))
+                    if (!result.foundAnything) {
+                        finishImport("⚠️ No .html, .css or .js file found inside that ZIP.\nZIP-এর ভিতরে কোনো HTML/CSS/JS ফাইল পাওয়া যায়নি।")
+                        return
+                    }
+                    if (result.html != null) htmlInput.setText(result.html)
+                    if (result.css != null) cssInput.setText(result.css)
+                    if (result.js != null) jsInput.setText(result.js)
+                    showTab(0)
+                    finishImport("✅ ZIP imported: ${result.summary()}\nZIP থেকে ফাইলগুলো ট্যাবে বসে গেছে।")
+                }
+            }
+        } catch (e: Exception) {
+            finishImport("⚠️ Import failed: ${e.message}\nইমপোর্ট ব্যর্থ হয়েছে — আবার চেষ্টা করুন।")
+        }
+    }
+
+    /** Saves the project after an import and reports the outcome on the import card. */
+    private fun finishImport(message: String) {
+        collectIntoProject()
+        ProjectStore.save(this, project)
+        importStatus.text = message
+        Toast.makeText(this, "Import done ✓", Toast.LENGTH_SHORT).show()
     }
 
     private fun collectIntoProject() {
