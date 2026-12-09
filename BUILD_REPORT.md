@@ -1,3 +1,57 @@
+# Build Report — APK Builder
+
+## V1.1 (2026-12-09) — file import + design polish
+
+User feedback on V1: the editor only accepted typed/pasted code, which felt
+cheap and unprofessional. V1.1 adds a dedicated **Import Files** card in the
+editor (between App Settings and Code), with three clearly separated options,
+each an inset option sub-card with Bengali + English explanations and large
+(54dp) tap targets:
+
+1. **Single HTML File** — document picker loads one complete `.html`/`.htm`
+   file into the HTML tab and clears the CSS/JS tabs (its CSS/JS live inside
+   the file); the UI text states this behaviour explicitly.
+2. **Separate Files** — individual pickers for `.html`, `.css` and `.js`,
+   each loading into its matching tab only.
+3. **Project ZIP** — picker + `java.util.zip` extraction (no new
+   dependencies): prefers `index.html` (shallowest path), concatenates
+   multiple `.css`/`.js` files in name order with per-file comment headers,
+   handles files in sub-folders and a single standalone HTML inside the ZIP,
+   ignores images/`__MACOSX` junk. Import results are shown on the card and
+   the project is auto-saved.
+
+Implementation: new `FileImporter.kt` (`FileImporter` + `ZipImporter`,
+SAF `ACTION_OPEN_DOCUMENT` — no storage permission needed), new
+`Ui.optionCard` / `Ui.optionTitle` / `Ui.importButton` helpers, import card +
+`onActivityResult` handling in `EditorActivity`, hero subtitle on
+`MainActivity` now mentions file/ZIP import. `ApkBuilder.kt` (the
+template-inject-sign engine) is **untouched**. Versions bumped:
+`:app` and `:shell` → versionName 1.1 / versionCode 2; the GitHub workflow
+release tag bumped to v1.1.
+
+### Local verification (fresh directory `~/workspace/apk-builder-verify-v11/`,
+### R generated from THIS project's own resources — nothing copied from other projects)
+
+| Check | Result |
+|---|---|
+| aapt2 compile + link of `:app` resources (fresh R.java for `com.apkbuilder.app`) | ✅ OK |
+| aapt2 compile + link of `:shell` resources (fresh R.java for `com.apkbuilder.shell`) | ✅ OK |
+| Standalone Kotlin compile-check of `:app` (android.jar + stdlib + androidx-core classes.jar + real apksig jar) | ✅ 0 errors, all classes produced incl. `FileImporter`, `ZipImporter`, `EditorActivity` |
+| Standalone Kotlin compile-check of `:shell` | ✅ 0 errors (deprecation warnings only, same as V1) |
+| `ZipImporter` JVM harness — 3 cases: multi-file project ZIP in subfolders, single-HTML ZIP, ZIP with no web files | ✅ ALL PASSED |
+
+Notes: aapt2 link needed a verification-only manifest copy with the
+`package` attribute injected (AGP supplies it from the Gradle `namespace` in
+real builds; project manifests are unchanged). The build-tools 34
+`apksigner.jar` bundles an old apksig without `setAlignmentPreserved`, so —
+as in V1 — the standalone apksig jar was used on the compile classpath only;
+the Gradle build still resolves apksig 8.5.2 from Maven.
+
+Not yet done: GitHub push + Actions run for V1.1 (left to the parent agent),
+on-device test of the pickers.
+
+---
+
 # Build Report — APK Builder V1
 
 ## Local verification (this machine, fresh project — nothing copied from earlier projects)
