@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -323,7 +324,7 @@ object Ui {
     /**
      * Code editor field — V1.4: FIXED height (300dp) that never grows, no
      * matter how much code is pasted. All code is held inside the box and
-     * scrolls internally (vertical scrollbar inside the box, always visible);
+     * scrolls internally (with an internal vertical scrollbar);
      * dragging inside the box scrolls the CODE, not the page — the parent
      * ScrollView is told not to intercept the touch while the finger is down.
      */
@@ -338,9 +339,21 @@ object Ui {
             LinearLayout.LayoutParams.MATCH_PARENT,
             dp(activity, 300)
         )
-        e.isVerticalScrollBarEnabled = true
-        e.scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
-        e.isScrollbarFadingEnabled = false
+        // Scrollbar — V1.7 CRASH FIX. Never set a custom scrollBarStyle or
+        // disable scrollbar fading on this field, and never enable its
+        // scrollbar without a thumb drawable: with the V1.4 settings
+        // (SCROLLBARS_INSIDE_INSET + fading off, no thumb/track drawable ever
+        // assigned) the framework's ScrollBarDrawable stayed null on the
+        // user's device and View.onDrawScrollBars() threw
+        // NullPointerException ("ScrollBarDrawable.mutate() on a null object
+        // reference") at the editor's first draw — proven by the V1.6 in-app
+        // console/crash log. Safe pattern used here: on API 29+ assign an
+        // explicit non-null thumb drawable FIRST, then enable the scrollbar;
+        // on older APIs leave every scrollbar property at its safe default.
+        if (Build.VERSION.SDK_INT >= 29) {
+            e.verticalScrollbarThumbDrawable = scrollbarThumb()
+            e.isVerticalScrollBarEnabled = true
+        }
         e.setOnTouchListener { v, event ->
             when (event.action and android.view.MotionEvent.ACTION_MASK) {
                 android.view.MotionEvent.ACTION_DOWN,
@@ -353,6 +366,16 @@ object Ui {
             false // the EditText itself still handles cursor + internal scrolling
         }
         return e
+    }
+
+    /** Rounded scrollbar thumb for the code boxes (see the V1.7 note in [codeInput]). */
+    private fun scrollbarThumb(): GradientDrawable {
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.RECTANGLE
+        d.setColor(MUTED)
+        d.cornerRadius = 4f * densityScale
+        d.setSize((4f * densityScale).toInt().coerceAtLeast(2), (48f * densityScale).toInt())
+        return d
     }
 
     /** One editor tab; restyle with [styleTab] when selection changes. */
