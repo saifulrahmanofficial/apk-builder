@@ -15,7 +15,15 @@ data class Project(
     var updatedAt: Long,
     /** V1.2: true = the code is one complete single-file HTML document pasted
      *  into the single-file field (html holds it; css/js are not applied). */
-    var singleFile: Boolean = false
+    var singleFile: Boolean = false,
+    /** V1.4: which editor mode this project uses — "single" (one full HTML
+     *  file), "tabs" (separate HTML/CSS/JS) or "zip" (imported project ZIP).
+     *  Kept in sync with [singleFile] (singleFile == (mode == "single")). */
+    var mode: String = if (singleFile) "single" else "tabs",
+    /** V1.4: version of the BUILT app, written into config.json at build time
+     *  and patched into the built APK's manifest (see ApkBuilder). */
+    var versionName: String = "1.0",
+    var versionCode: Int = 1
 )
 
 object ProjectStore {
@@ -42,6 +50,14 @@ object ProjectStore {
 
     private fun read(f: File): Project {
         val o = JSONObject(f.readText())
+        // V1.4 mode migration: projects saved before V1.4 have no "mode" key,
+        // so derive it from the older singleFile flag (true -> "single").
+        val legacySingle = o.optBoolean("singleFile", false)
+        val savedMode = o.optString("mode", "")
+        val mode = when (savedMode) {
+            "single", "tabs", "zip" -> savedMode
+            else -> if (legacySingle) "single" else "tabs"
+        }
         return Project(
             id = o.getString("id"),
             name = o.optString("name", "Untitled"),
@@ -51,8 +67,11 @@ object ProjectStore {
             js = o.optString("js", ""),
             fullscreen = o.optBoolean("fullscreen", false),
             updatedAt = o.optLong("updatedAt", 0L),
-            // Older saved projects have no such key — they are tab-mode projects.
-            singleFile = o.optBoolean("singleFile", false)
+            singleFile = mode == "single",
+            mode = mode,
+            // Older projects have no version keys — defaults 1.0 / 1.
+            versionName = o.optString("versionName", "1.0").ifBlank { "1.0" },
+            versionCode = o.optInt("versionCode", 1).coerceAtLeast(1)
         )
     }
 
@@ -66,14 +85,22 @@ object ProjectStore {
         o.put("css", project.css)
         o.put("js", project.js)
         o.put("fullscreen", project.fullscreen)
-        o.put("singleFile", project.singleFile)
+        // Keep the legacy flag in sync with the V1.4 mode field.
+        o.put("singleFile", project.mode == "single")
+        o.put("mode", project.mode)
+        o.put("versionName", project.versionName.ifBlank { "1.0" })
+        o.put("versionCode", project.versionCode.coerceAtLeast(1))
         o.put("updatedAt", project.updatedAt)
         fileFor(context, project.id).writeText(o.toString())
     }
 
     fun delete(context: Context, id: String) {
         fileFor(context, id).delete()
+        iconFile(context, id).delete()
     }
+
+    /** V1.4: the project's custom built-app logo (PNG), if the user set one. */
+    fun iconFile(context: Context, id: String) = File(dir(context), "${id}_icon.png")
 
     fun newId(): String = System.currentTimeMillis().toString(36) + (0..9999).random().toString(36)
 }

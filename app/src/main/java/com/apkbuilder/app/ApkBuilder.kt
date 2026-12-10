@@ -2,6 +2,7 @@ package com.apkbuilder.app
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -26,9 +27,12 @@ import java.util.zip.ZipInputStream
  * signature, and signs the result on-device with apksig using the shared
  * builder key bundled as assets/builder_key.p12. No Gradle, no internet.
  *
- * Honest V1 limits: every generated app keeps the shell's package name
- * (com.apkbuilder.shell) and the shell's icon, and all generated apps share
- * the one builder signing key.
+ * Honest limits: every generated app keeps the shell's package name
+ * (com.apkbuilder.shell) and all generated apps share the one builder
+ * signing key. V1.4: a project can set its own launcher icon (the template's
+ * mipmap PNGs are replaced with PNGs generated from the user's logo) and its
+ * own versionName/versionCode (patched into the binary manifest; the patch
+ * is fail-safe — any structural surprise leaves the manifest untouched).
  */
 object ApkBuilder {
 
@@ -76,7 +80,43 @@ object ApkBuilder {
         config.put("appName", project.appName)
         config.put("fullscreen", project.fullscreen)
         config.put("darkTheme", false)
+        config.put("versionName", project.versionName.ifBlank { "1.0" })
+        config.put("versionCode", project.versionCode.coerceAtLeast(1))
         entries["assets/config.json"] = config.toString().toByteArray(Charsets.UTF_8)
+
+        // 3b) V1.4 custom logo: replace the template's launcher-icon PNGs
+        // with PNGs generated from the user's logo. No custom logo (or any
+        // failure decoding it) leaves the template icons exactly as before.
+        try {
+            val iconFile = ProjectStore.iconFile(context, project.id)
+            if (iconFile.exists()) {
+                val logo = BitmapFactory.decodeFile(iconFile.absolutePath)
+                if (logo != null) {
+                    IconPatch.replaceIcons(entries, IconFactory.generateIcons(logo))
+                }
+            }
+        } catch (e: Exception) {
+            // Keep the default icon — never fail a build over the logo.
+        }
+
+        // 3c) V1.4 version: patch versionCode/versionName into the binary
+        // manifest when the project asks for non-default values. The patcher
+        // returns null on anything unexpected, keeping the original.
+        if (project.versionCode != 1 || project.versionName != "1.0") {
+            try {
+                val manifest = entries["AndroidManifest.xml"]
+                if (manifest != null) {
+                    val patched = AxmlVersionPatch.patch(
+                        manifest,
+                        project.versionCode.coerceAtLeast(1),
+                        project.versionName.ifBlank { "1.0" }
+                    )
+                    if (patched != null) entries["AndroidManifest.xml"] = patched
+                }
+            } catch (e: Exception) {
+                // Keep the template's version — never fail a build over this.
+            }
+        }
 
         // 4) Rewrite the zip without the old signature.
         val unsignedFile = File(context.cacheDir, "unsigned.apk")

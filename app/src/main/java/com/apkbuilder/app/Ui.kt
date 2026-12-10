@@ -320,13 +320,38 @@ object Ui {
         return e
     }
 
+    /**
+     * Code editor field — V1.4: FIXED height (300dp) that never grows, no
+     * matter how much code is pasted. All code is held inside the box and
+     * scrolls internally (vertical scrollbar inside the box, always visible);
+     * dragging inside the box scrolls the CODE, not the page — the parent
+     * ScrollView is told not to intercept the touch while the finger is down.
+     */
     fun codeInput(activity: Activity, hint: String): EditText {
         val e = input(activity, hint, singleLine = false)
         e.background = rounded(INSET, CONTROL_RADIUS, BORDER)
         e.typeface = Typeface.MONOSPACE
         e.textSize = 15f
         e.gravity = Gravity.TOP or Gravity.START
-        e.minLines = 14
+        // Fixed height: same for single / HTML / CSS / JS, never changes size.
+        e.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(activity, 300)
+        )
+        e.isVerticalScrollBarEnabled = true
+        e.scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+        e.isScrollbarFadingEnabled = false
+        e.setOnTouchListener { v, event ->
+            when (event.action and android.view.MotionEvent.ACTION_MASK) {
+                android.view.MotionEvent.ACTION_DOWN,
+                android.view.MotionEvent.ACTION_MOVE ->
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL ->
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false // the EditText itself still handles cursor + internal scrolling
+        }
         return e
     }
 

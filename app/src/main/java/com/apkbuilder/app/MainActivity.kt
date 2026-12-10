@@ -203,7 +203,7 @@ class MainActivity : Activity() {
         card.addView(name)
         val info = Ui.subtitle(
             this,
-            "Version 1.3\n\n" +
+            "Version 1.4\n\n" +
                 "Paste or import HTML, CSS and JavaScript — or a whole project ZIP — " +
                 "preview it live, and build a real signed Android APK on this phone. " +
                 "No computer, no server, 100% offline.\n\n" +
