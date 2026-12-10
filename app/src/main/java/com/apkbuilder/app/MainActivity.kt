@@ -80,7 +80,7 @@ class MainActivity : Activity() {
 
         // ---- ONE solid-green primary action ----
         root.addView(Ui.button(this, "Create Project  •  নতুন প্রজেক্ট", R.drawable.ic_plus) {
-            startActivity(Intent(this, EditorActivity::class.java))
+            startActivity(Intent(this, ChooserActivity::class.java))
         })
 
         // ---- Scrollable project cards (bottom padding clears the floating nav) ----
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
             refresh()
         })
         nav.addView(navItem(R.drawable.ic_plus, "New Project", selected = false) {
-            startActivity(Intent(this, EditorActivity::class.java))
+            startActivity(Intent(this, ChooserActivity::class.java))
         })
         nav.addView(navItem(R.drawable.ic_info, "About", selected = false) {
             showAboutDialog()
@@ -203,7 +203,7 @@ class MainActivity : Activity() {
         card.addView(name)
         val info = Ui.subtitle(
             this,
-            "Version 1.4\n\n" +
+            "Version 1.5\n\n" +
                 "Paste or import HTML, CSS and JavaScript — or a whole project ZIP — " +
                 "preview it live, and build a real signed Android APK on this phone. " +
                 "No computer, no server, 100% offline.\n\n" +

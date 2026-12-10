@@ -28,12 +28,15 @@ import java.util.zip.ZipInputStream
 /**
  * Project editor.
  *
- * V1.4 flow: a NEW project first shows a chooser step ("Create New App")
- * with three professional menu rows — Full HTML File Converter / HTML, CSS,
- * JS Builder / ZIP Project Builder. Picking one opens the editor configured
- * for that mode only (see [applyMode]). An existing project opens straight
- * into its saved mode; the mode row at the top of the editor has a "Change"
- * button that returns to the chooser without losing typed code. All file
+ * V1.5 flow: the "Create New App" chooser is its own activity
+ * ([ChooserActivity]). A NEW project arrives here with an
+ * [EXTRA_MODE] extra and opens directly in that mode's editor (see
+ * [applyMode]); an existing project opens straight into its saved mode.
+ * This activity builds ONLY the editor — there is no chooser container and
+ * no visibility toggling (the V1.4 dual-container design is what made the
+ * chooser taps unreliable on the user's phone). The mode row at the top
+ * has a "Change" button that saves the project, opens [ChooserActivity]
+ * for a result, and applies the picked mode when it returns. All file
  * imports (and the preview file write) run on background threads with a
  * progress card, so the UI never freezes. Code boxes are fixed-height with
  * internal scrolling (see [Ui.codeInput]).
@@ -43,11 +46,15 @@ class EditorActivity : Activity() {
     companion object {
         const val EXTRA_PROJECT_ID = "project_id"
 
+        /** Editor mode for a new project, supplied by [ChooserActivity]. */
+        const val EXTRA_MODE = "mode"
+
         const val MODE_SINGLE = "single"
         const val MODE_TABS = "tabs"
         const val MODE_ZIP = "zip"
 
         // Document-picker request codes.
+        private const val REQ_CHANGE_MODE = 1007
         private const val REQ_SINGLE_HTML = 1001
         private const val REQ_PART_HTML = 1002
         private const val REQ_PART_CSS = 1003
@@ -58,12 +65,10 @@ class EditorActivity : Activity() {
 
     private lateinit var project: Project
     private var isNewProject = false
-    private var editorOpened = false
     private var mode = MODE_TABS
     private var zipImported = false
 
     private lateinit var scrollView: ScrollView
-    private lateinit var chooserContainer: LinearLayout
     private lateinit var editorContainer: LinearLayout
 
     // Mode row (top of the editor).
@@ -108,130 +113,50 @@ class EditorActivity : Activity() {
         } else {
             newProject()
         }
-        mode = project.mode
+        // Mode: an existing project always uses its saved mode; a new
+        // project uses the mode ChooserActivity picked (falling back to the
+        // project default if the editor was opened without a chooser).
+        mode = if (existingId != null) {
+            project.mode
+        } else {
+            intent.getStringExtra(EXTRA_MODE)
+                ?.takeIf { it == MODE_SINGLE || it == MODE_TABS || it == MODE_ZIP }
+                ?: project.mode
+        }
         zipImported = mode == MODE_ZIP &&
             (project.html.isNotBlank() || project.css.isNotBlank() || project.js.isNotBlank())
 
+        // Only the editor is built — no chooser, no second container.
         val root = Ui.root(this)
-        val content = LinearLayout(this)
-        content.orientation = LinearLayout.VERTICAL
-
-        chooserContainer = buildChooser()
-        content.addView(chooserContainer)
-
         editorContainer = buildEditor()
-        content.addView(editorContainer)
-
         scrollView = ScrollView(this)
-        scrollView.addView(content)
+        scrollView.addView(editorContainer)
         root.addView(scrollView)
         setContentView(root)
 
         applyMode(mode)
-        editorOpened = !isNewProject
-        chooserContainer.visibility = if (isNewProject) View.VISIBLE else View.GONE
-        editorContainer.visibility = if (isNewProject) View.GONE else View.VISIBLE
 
         loadTemplateIconAsync()
     }
 
     // ------------------------------------------------------------------
-    // Chooser step (new projects, and via "Change")
+    // Mode change (the editor's "Change" button -> ChooserActivity)
     // ------------------------------------------------------------------
 
-    private fun buildChooser(): LinearLayout {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.addView(
-            Ui.topBar(this, "Create New App", "কীভাবে শুরু করবেন বেছে নিন • Choose how you want to start") {
-                if (editorOpened) showEditor() else finish()
-            }
-        )
-        box.addView(
-            chooserRow(
-                MODE_SINGLE, R.drawable.ic_file, "Full HTML File Converter",
-                "Paste one complete HTML code, or upload a .html file"
-            )
-        )
-        box.addView(
-            chooserRow(
-                MODE_TABS, R.drawable.ic_code, "HTML, CSS, JS Builder",
-                "Separate tabs for HTML, CSS and JavaScript — paste or upload each file"
-            )
-        )
-        box.addView(
-            chooserRow(
-                MODE_ZIP, R.drawable.ic_zip, "ZIP Project Builder",
-                "Upload a project ZIP — index.html, CSS and JS are extracted automatically"
-            )
-        )
-        val note = Ui.subtitle(
-            this,
-            "যেকোনো একটা বেছে নিন — পরে চাইলে এডিটরের উপরে “Change” চেপে বদলাতে পারবেন।\n" +
-                "You can switch later any time with “Change” at the top of the editor.",
-            13f
-        )
-        val noteLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        noteLp.topMargin = Ui.dp(this, 16)
-        note.layoutParams = noteLp
-        box.addView(note)
-        return box
-    }
-
-    /** One professional menu row: mint icon tile + bold title + grey line + chevron. */
-    private fun chooserRow(rowMode: String, iconRes: Int, titleText: String, descText: String): LinearLayout {
-        val card = Ui.card(this, 12)
-        card.orientation = LinearLayout.HORIZONTAL
-        card.gravity = Gravity.CENTER_VERTICAL
-
-        val iconWrap = LinearLayout(this)
-        iconWrap.gravity = Gravity.CENTER
-        iconWrap.background = Ui.rounded(Ui.ACCENT_TINT, 14)
-        val tileSize = Ui.dp(this, 52)
-        iconWrap.layoutParams = LinearLayout.LayoutParams(tileSize, tileSize)
-        iconWrap.addView(Ui.icon(this, iconRes, Ui.ACCENT_DEEP, 28))
-        card.addView(iconWrap)
-
-        val texts = LinearLayout(this)
-        texts.orientation = LinearLayout.VERTICAL
-        val textsLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        textsLp.leftMargin = Ui.dp(this, 14)
-        texts.layoutParams = textsLp
-        texts.addView(Ui.title(this, titleText, 17.5f))
-        val desc = Ui.subtitle(this, descText, 13f)
-        val descLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        descLp.topMargin = Ui.dp(this, 3)
-        desc.layoutParams = descLp
-        texts.addView(desc)
-        card.addView(texts)
-
-        card.addView(Ui.icon(this, R.drawable.ic_chevron_right, Ui.FAINT, 26))
-        card.isClickable = true
-        card.setOnClickListener { chooseMode(rowMode) }
-        return card
-    }
-
-    private fun chooseMode(chosen: String) {
-        applyMode(chosen)
-        editorOpened = true
-        showEditor()
-    }
-
-    private fun showEditor() {
-        chooserContainer.visibility = View.GONE
-        editorContainer.visibility = View.VISIBLE
-        scrollView.post { scrollView.scrollTo(0, 0) }
-    }
-
-    private fun showChooser() {
-        collectIntoProject() // keep everything typed so far
-        chooserContainer.visibility = View.VISIBLE
-        editorContainer.visibility = View.GONE
-        scrollView.post { scrollView.scrollTo(0, 0) }
+    /**
+     * Opens [ChooserActivity] to pick a different mode. Everything typed so
+     * far is collected and saved first, so switching modes — or backing out
+     * of the chooser — never loses code. The picked mode comes back through
+     * [onActivityResult] ([REQ_CHANGE_MODE]) and is applied by [applyMode],
+     * which also copies the text between the single field and the HTML tab.
+     */
+    private fun openChooserForChange() {
+        collectIntoProject()
+        ProjectStore.save(this, project)
+        val intent = Intent(this, ChooserActivity::class.java)
+        intent.putExtra(ChooserActivity.EXTRA_FOR_PROJECT_ID, project.id)
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQ_CHANGE_MODE)
     }
 
     // ------------------------------------------------------------------
@@ -276,7 +201,7 @@ class EditorActivity : Activity() {
         val chPadV = Ui.dp(this, 9)
         change.setPadding(chPadH, chPadV, chPadH, chPadV)
         change.isClickable = true
-        change.setOnClickListener { showChooser() }
+        change.setOnClickListener { openChooserForChange() }
         modeRow.addView(change)
         box.addView(modeRow)
 
@@ -652,6 +577,19 @@ class EditorActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        // Mode-change round trip from ChooserActivity (no file URI involved).
+        if (requestCode == REQ_CHANGE_MODE) {
+            if (resultCode == RESULT_OK) {
+                val newMode = data?.getStringExtra(EXTRA_MODE)
+                if (newMode != null && newMode != mode) {
+                    applyMode(newMode)
+                    collectIntoProject()
+                    ProjectStore.save(this, project)
+                    scrollView.post { scrollView.scrollTo(0, 0) }
+                }
+            }
+            return
+        }
         if (resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
         if (requestCode == REQ_ICON_GALLERY) {
