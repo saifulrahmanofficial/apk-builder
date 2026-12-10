@@ -1,5 +1,135 @@
 # Build Report — APK Builder
 
+## V1.5 (2026-12-10) — BUG FIX: chooser moved to its own activity (ChooserActivity)
+
+User report on V1.4 (with screenshot of the "Create New App" chooser):
+tapping **Full HTML File Converter** (top card) looped back to the
+chooser/New Project screen instead of opening the editor, and tapping
+**HTML, CSS, JS Builder** (middle card) exited to the homepage instead of
+opening the editor. The ZIP card was not reported broken.
+
+### Diagnosis — what the trace proved, and what it did not
+
+The whole V1.4 flow was traced line by line: `EditorActivity`
+(`buildChooser` / `chooserRow` / `chooseMode` / `applyMode` /
+`showEditor` / `showChooser`), `Ui.card` / `Ui.topBar` / `Ui.icon`,
+`MainActivity`'s intents, `loadTemplateIconAsync`, and the manifest.
+
+* The card click listeners WERE set correctly: `chooserRow` calls
+  `card.setOnClickListener { chooseMode(rowMode) }`, and none of the
+  card's children (icon tile `LinearLayout`, title/description
+  `TextView`s, chevron `ImageView`) is clickable, so a tap on a card
+  should have reached the card's own listener.
+* `applyMode()` was traced for both reported modes: for `"single"` it
+  copies the HTML-tab text into the single field and toggles section
+  visibility; for `"tabs"` (already the current mode) it only toggles
+  visibility. No branch of `applyMode`, `chooseMode` or `showEditor`
+  calls `finish()`, throws, or re-shows the chooser. `Ui.topBar`'s back
+  button is the only `finish()` on that screen and it is a separate
+  44dp view above the cards; `Ui.card` installs no click handling of its
+  own. `MainActivity` only ever started `EditorActivity`, and the
+  manifest declared nothing unusual. `loadTemplateIconAsync` catches
+  `Exception` and only ever touches the logo preview.
+* **Honest conclusion: no single provable logic bug was found** for the
+  two reported taps — as written, the code should have worked. What the
+  trace DID establish is the fragile design both symptoms share. V1.4
+  put TWO full screens in ONE activity inside ONE `ScrollView`, switched
+  by visibility flags plus an `editorOpened` flag, and it built the
+  ENTIRE editor (settings, three fixed 300dp code fields pre-filled with
+  sample code, logo decoding) even while the chooser was showing, then
+  called `applyMode()` BEFORE setting the containers' visibility in
+  `onCreate`. In that design, ANY activity recreation while creating a
+  project lands the user back on the chooser (a new project always starts
+  with the chooser visible) — which is exactly symptom 1 — and any exit
+  path out of the activity lands on `MainActivity` — exactly symptom 2.
+  The defect is the dual-container state machine, not one line; V1.5
+  removes the whole class of failure instead of patching a guess.
+
+### The restructure
+
+* **NEW `ChooserActivity`** — its own lightweight activity that builds
+  ONLY the chooser (same V1.3/V1.4 design, same three cards, strings and
+  vector icons, moved verbatim from `EditorActivity`). Tapping a card:
+  for a new project it starts `EditorActivity` with an
+  `EditorActivity.EXTRA_MODE` extra (`"single"` / `"tabs"` / `"zip"`)
+  and finishes, so Back from the editor goes home, never back to the
+  chooser; when launched for a mode change it instead returns the picked
+  mode as its activity result and finishes.
+* **`EditorActivity`** — the chooser is GONE: `buildChooser`,
+  `chooserRow`, `chooseMode`, `showEditor`, `showChooser`, the
+  `chooserContainer` and the `editorOpened` flag are all deleted.
+  `onCreate` builds only the editor container, and the mode comes from
+  the `EXTRA_MODE` extra (new project, validated against the three mode
+  constants) or the saved `project.mode` (existing project). The mode
+  row's **Change** button now calls `collectIntoProject()` +
+  `ProjectStore.save()` (typed code is preserved on disk first), then
+  opens `ChooserActivity` via `startActivityForResult`
+  (`EXTRA_FOR_PROJECT_ID` set, request code 1007); `onActivityResult`
+  intercepts that request code before the file-picker handling, applies
+  the returned mode with the existing `applyMode()` (which copies text
+  between the single field and the HTML tab, so nothing is lost),
+  collects + saves again, and scrolls to the top. Backing out of the
+  chooser changes nothing.
+* **`MainActivity`** — Create Project button and bottom-nav New Project
+  now open `ChooserActivity`. Project-list cards still open
+  `EditorActivity` directly with the project id (saved mode, no
+  chooser). About dialog now says Version 1.5.
+* **Manifest** — `.ChooserActivity` registered (`exported=false`)
+  between MainActivity and EditorActivity.
+* Everything else is untouched: per-mode editors, fixed 300dp code
+  boxes, background imports, custom logo + version, the build flow, and
+  `ApkBuilder.kt` / `IconPatch.kt` / `IconFactory.kt` / `FileImporter.kt`
+  / `ProjectStore.kt` / `Ui.kt` / `:shell` are byte-identical to V1.4.
+  Versions: `:app` → versionName **1.5** / versionCode **6**; workflow
+  release tag/name → v1.5.
+
+### Manual code-trace of the exact user taps (final V1.5 code)
+
+1. **New Project → Full HTML File Converter:** MainActivity button →
+   `ChooserActivity` → tap card 1 → `onModePicked("single")` (no
+   `EXTRA_FOR_PROJECT_ID`) → `EditorActivity` + `EXTRA_MODE="single"`,
+   chooser finishes → editor builds, `applyMode("single")`: single card
+   VISIBLE, ZIP/tabs cards GONE, mode row = file icon + "Full HTML File
+   Converter". ✔ Editor opens in single mode; there is no chooser left in
+   this activity to loop back to.
+2. **New Project → HTML, CSS, JS Builder:** same path with `"tabs"` →
+   `applyMode("tabs")`: tabs card VISIBLE, single/ZIP GONE, mode row =
+   code icon. ✔
+3. **New Project → ZIP Project Builder:** same path with `"zip"` →
+   `applyMode("zip")`: ZIP card VISIBLE; after a successful ZIP import
+   the existing `applyZipImport` → `applyMode(MODE_ZIP)` reveals the tabs
+   below it. ✔ (unchanged V1.4 behaviour)
+4. **Editor → Change → chooser → another mode:** Change →
+   collect + save → `ChooserActivity` for result → tap a different card
+   → `setResult(RESULT_OK, EXTRA_MODE)` + finish → editor's
+   `onActivityResult(1007)` → `applyMode(newMode)` (text copied across
+   fields) → collect + save → editor stays open in the new mode with all
+   code intact. Chooser Back (`RESULT_CANCELED`) returns with no change.
+   ✔
+5. **Existing project from the list:** project card → `EditorActivity` +
+   `EXTRA_PROJECT_ID` → mode = saved `project.mode`, no chooser anywhere
+   in the path. ✔
+
+### Local verification (fresh directory `~/workspace/apk-builder-verify-v15/`,
+### R generated from THIS project's own resources — nothing reused)
+
+| Check | Result |
+|---|---|
+| aapt2 compile + link of `:app` resources (fresh R.java for `com.apkbuilder.app`; verification manifest copy includes the new `.ChooserActivity`) | ✅ OK — `app-linked.apk` produced |
+| aapt2 compile + link of `:shell` resources (fresh R.java for `com.apkbuilder.shell`) | ✅ OK — `shell-linked.apk` produced |
+| Standalone Kotlin compile-check of `:app` (android.jar + stdlib 2.0.20 + androidx-core classes.jar + real apksig 8.5.2 jar) | ✅ exit 0, **0 errors**, all classes produced incl. new `ChooserActivity` and the restructured `EditorActivity` |
+| Standalone Kotlin compile-check of `:shell` | ✅ exit 0, **0 errors** |
+| Emoji/symbol scan of all `:app` Kotlin sources (Python scan incl. `ChooserActivity.kt`) | ✅ **0 hits** |
+
+Notes: as in V1.1–V1.4, aapt2 link used verification-only manifest copies
+with the `package` attribute injected — AGP supplies it from the Gradle
+namespace in real builds; the project manifest itself is unchanged apart
+from the new activity entry. Not done here: GitHub push + Actions run for
+V1.5 (left to the parent agent) and an on-device tap test (needs the
+built APK on the user's phone — that is the real proof for this fix).
+
+---
+
 ## V1.4 (2026-12-10) — chooser start screen, fixed code boxes, no-freeze imports, own logo + version for built apps
 
 User direction (two messages): (1) Tapping New Project must NOT dump all
