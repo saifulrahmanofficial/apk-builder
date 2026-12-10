@@ -45,6 +45,12 @@ import java.util.zip.ZipInputStream
  * if anything in it throws on a device, [buildFallbackEditor] shows a
  * minimal working editor with the error printed on screen instead of the
  * activity dying silently back to the home screen.
+ *
+ * V1.8 speed: opening a saved project no longer decodes the logo PNG on
+ * the UI thread, and no code field is setText()ed during onCreate — the
+ * visible field loads after the first frame, hidden fields on first
+ * show, and [collectIntoProject] materialises the rest at save/build
+ * time, so results are identical while the open path stays light.
  */
 class EditorActivity : Activity() {
 
@@ -107,6 +113,21 @@ class EditorActivity : Activity() {
     private val tabButtons = mutableListOf<Button>()
     private var currentTab = 0 // 0=HTML 1=CSS 2=JS
 
+    // V1.8 deferred code loading: a code field's text is setText()ed at most
+    // once from the project — the field visible at open is loaded after the
+    // first frame (see onCreateImpl's post{}), hidden fields on first show.
+    // A field whose flag is false still holds its text ONLY in [project];
+    // [collectIntoProject] respects that (see loadAllFields), so deferred
+    // loading can never lose or duplicate code.
+    private var singleLoaded = false
+    private var htmlLoaded = false
+    private var cssLoaded = false
+    private var jsLoaded = false
+
+    // Largest deferred load so far — the console line that proves where
+    // open time goes on the user's phone.
+    private var largestDeferredChars = -1
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
@@ -123,6 +144,7 @@ class EditorActivity : Activity() {
     }
 
     private fun onCreateImpl() {
+        val openStartMs = System.currentTimeMillis()
         Ui.lightStatusBar(this)
 
         val existingId = intent.getStringExtra(EXTRA_PROJECT_ID)
@@ -155,8 +177,21 @@ class EditorActivity : Activity() {
         root.addView(scrollView)
         setContentView(root)
 
-        applyMode(mode)
+        // loadVisible = false: the visible code field's (possibly huge)
+        // text is NOT setText()ed synchronously here — that was a major
+        // part of the slow open. It loads in the post{} below, after the
+        // first frame is on screen.
+        applyMode(mode, loadVisible = false)
         AppLog.log(this, "EDITOR", "applyMode done — editor shown")
+        if (!isNewProject) {
+            AppLog.log(
+                this, "EDITOR",
+                "existing project opened in ${System.currentTimeMillis() - openStartMs}ms"
+            )
+        }
+
+        // After the first frame: load the visible code field's text.
+        editorContainer.post { ensureVisibleFieldLoaded() }
 
         loadTemplateIconAsync()
     }
@@ -199,6 +234,14 @@ class EditorActivity : Activity() {
         project.mode = MODE_SINGLE
         project.singleFile = true
         zipImported = false
+        // The fallback sets its fields' text eagerly below, so the V1.8
+        // deferred-loading flags must all read "loaded" — otherwise
+        // collectIntoProject's loadAllFields would overwrite the box the
+        // user is typing in with the stored project text.
+        singleLoaded = true
+        htmlLoaded = true
+        cssLoaded = true
+        jsLoaded = true
 
         // Dummy stand-ins for views only the full editor uses.
         modeIconWrap = LinearLayout(this)
@@ -411,6 +454,12 @@ class EditorActivity : Activity() {
         fullscreenBox.setTextColor(Ui.TEXT)
         fullscreenBox.textSize = 16f
         fullscreenBox.isChecked = project.fullscreen
+        // V1.8 timing diagnostic only — logs the tap so the console shows
+        // whether a toggle itself is slow on the user's phone. The value
+        // is still read in collectIntoProject exactly as before.
+        fullscreenBox.setOnCheckedChangeListener { _, _ ->
+            AppLog.log(this, "EDITOR", "fullscreen toggled")
+        }
         fullscreenBox.buttonTintList = Ui.accentTint()
         val fsLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -546,12 +595,14 @@ class EditorActivity : Activity() {
         tabLabel.layoutParams = tabLabelLp
         tabsCard.addView(tabLabel)
 
+        // V1.8: NO setText here — with a large real project these three
+        // synchronous setText calls (plus the single-field one) blocked
+        // the editor's first frame for seconds. The fields load lazily:
+        // the visible one after the first frame, the rest on first show
+        // (see ensureFieldLoaded / showTab / applyMode).
         htmlInput = Ui.codeInput(this, "Paste your HTML here — page content, or a full HTML document")
-        htmlInput.setText(project.html)
         cssInput = Ui.codeInput(this, "Paste your CSS here (without <style> tags)")
-        cssInput.setText(project.css)
         jsInput = Ui.codeInput(this, "Paste your JavaScript here (without <script> tags)")
-        jsInput.setText(project.js)
         tabsCard.addView(htmlInput)
         tabsCard.addView(cssInput)
         tabsCard.addView(jsInput)
@@ -570,9 +621,12 @@ class EditorActivity : Activity() {
         tabsStatus = statusLine(tabsCard, "No file uploaded yet • এখনো কোনো ফাইল আপলোড হয়নি")
         box.addView(tabsCard)
 
-        // Initial field sync for single mode.
-        singleInput.setText(project.html)
-        showTab(0)
+        // V1.8: the old code setText()ed singleInput here a SECOND time
+        // (it was already loaded with the tab fields above) — removed
+        // along with the eager loads. Tab 0 is selected without loading
+        // its field; onCreateImpl's post{} loads the visible field after
+        // the first frame.
+        showTab(0, loadField = false)
 
         // ---- Actions card ----
         val actionsCard = Ui.card(this, 16)
@@ -651,13 +705,26 @@ class EditorActivity : Activity() {
      * Configures the editor for [newMode]. The single-file field and the HTML
      * tab share the same underlying HTML: switching copies the text across,
      * so nothing typed is ever lost.
+     *
+     * V1.8: the copy is deferred-loading aware — the source field is loaded
+     * first if needed, and if the destination field has not been loaded yet
+     * the text is staged into [project] instead (the destination then loads
+     * it from there when shown). [loadVisible] = false is used only by the
+     * initial open, which defers even the visible field's load to a post{}
+     * after the first frame.
      */
-    private fun applyMode(newMode: String) {
+    private fun applyMode(newMode: String, loadVisible: Boolean = true) {
         if (::singleInput.isInitialized && ::htmlInput.isInitialized) {
             if (newMode == MODE_SINGLE && mode != MODE_SINGLE) {
-                singleInput.setText(htmlInput.text.toString())
+                ensureFieldLoaded(htmlInput)
+                val text = htmlInput.text.toString()
+                project.html = text
+                if (singleLoaded) singleInput.setText(text)
             } else if (newMode != MODE_SINGLE && mode == MODE_SINGLE) {
-                htmlInput.setText(singleInput.text.toString())
+                ensureFieldLoaded(singleInput)
+                val text = singleInput.text.toString()
+                project.html = text
+                if (htmlLoaded) htmlInput.setText(text)
             }
         }
         mode = newMode
@@ -691,6 +758,84 @@ class EditorActivity : Activity() {
         modeIconWrap.addView(Ui.icon(this, iconRes, Ui.ACCENT_DEEP, 26))
         modeNameView.text = name
         modeDescView.text = desc
+
+        if (loadVisible) ensureVisibleFieldLoaded()
+    }
+
+    // ------------------------------------------------------------------
+    // V1.8 deferred code-field loading
+    // ------------------------------------------------------------------
+
+    private fun fieldLoaded(field: EditText): Boolean = when (field) {
+        singleInput -> singleLoaded
+        htmlInput -> htmlLoaded
+        cssInput -> cssLoaded
+        else -> jsLoaded
+    }
+
+    private fun markFieldLoaded(field: EditText) {
+        when (field) {
+            singleInput -> singleLoaded = true
+            htmlInput -> htmlLoaded = true
+            cssInput -> cssLoaded = true
+            else -> jsLoaded = true
+        }
+    }
+
+    /** setText + mark loaded — used by imports, which supply fresh text. */
+    private fun setFieldText(field: EditText, text: String) {
+        field.setText(text)
+        markFieldLoaded(field)
+    }
+
+    /**
+     * Loads a code field's text from [project] the first time it is needed
+     * (visible at open, tab first shown, mode copy source, save/build).
+     * The largest load is timed into the console — on a phone with a huge
+     * pasted project this line shows exactly what the big setText costs.
+     */
+    private fun ensureFieldLoaded(field: EditText) {
+        if (fieldLoaded(field)) return
+        val text = when (field) {
+            singleInput -> project.html
+            htmlInput -> project.html
+            cssInput -> project.css
+            else -> project.js
+        }
+        val startMs = System.currentTimeMillis()
+        field.setText(text)
+        markFieldLoaded(field)
+        if (text.length > largestDeferredChars) {
+            largestDeferredChars = text.length
+            AppLog.log(
+                this, "EDITOR",
+                "code text loaded: ${text.length} chars in ${System.currentTimeMillis() - startMs}ms"
+            )
+        }
+    }
+
+    /** Loads every code field — called at save/build/preview time only. */
+    private fun loadAllFields() {
+        if (!::singleInput.isInitialized) return
+        ensureFieldLoaded(singleInput)
+        ensureFieldLoaded(htmlInput)
+        ensureFieldLoaded(cssInput)
+        ensureFieldLoaded(jsInput)
+    }
+
+    /** Loads whichever code field is currently visible, if any. */
+    private fun ensureVisibleFieldLoaded() {
+        if (!::singleInput.isInitialized) return
+        when {
+            mode == MODE_SINGLE -> ensureFieldLoaded(singleInput)
+            mode == MODE_TABS || (mode == MODE_ZIP && zipImported) -> ensureFieldLoaded(
+                when (currentTab) {
+                    0 -> htmlInput
+                    1 -> cssInput
+                    else -> jsInput
+                }
+            )
+        }
     }
 
     /** The exact document Preview and Build use — identical across modes. */
@@ -702,7 +847,7 @@ class EditorActivity : Activity() {
         }
     }
 
-    private fun showTab(index: Int) {
+    private fun showTab(index: Int, loadField: Boolean = true) {
         currentTab = index
         for ((i, tabButton) in tabButtons.withIndex()) {
             Ui.styleTab(this, tabButton, selected = i == index)
@@ -715,9 +860,26 @@ class EditorActivity : Activity() {
             1 -> "CSS — styles only, no <style> tags needed"
             else -> "JavaScript — code only, no <script> tags needed"
         }
+        // V1.8: a hidden field's text loads the first time its tab is shown.
+        if (loadField) {
+            ensureFieldLoaded(
+                when (index) {
+                    0 -> htmlInput
+                    1 -> cssInput
+                    else -> jsInput
+                }
+            )
+        }
     }
 
     private fun collectIntoProject() {
+        // V1.8: materialise any not-yet-loaded code fields FIRST. This runs
+        // only at save/build/preview/mode-change time (never on the open
+        // path), and it guarantees the reads below see exactly the same
+        // text the pre-V1.8 eager editor held: loaded fields contribute
+        // their (possibly edited) text, unloaded fields contribute the
+        // project's stored value — byte-identical results either way.
+        loadAllFields()
         project.name = nameInput.text.toString().ifBlank { "Untitled Project" }
         project.appName = appNameInput.text.toString().ifBlank { "My App" }
         project.fullscreen = fullscreenBox.isChecked
@@ -838,21 +1000,21 @@ class EditorActivity : Activity() {
     }
 
     private fun applySingleImport(text: String, name: String) {
-        singleInput.setText(text)
-        htmlInput.setText(text)
+        setFieldText(singleInput, text)
+        setFieldText(htmlInput, text)
         // A standalone single file carries its own CSS/JS — clear the tabs
         // so nothing is applied twice if the user later switches mode.
-        cssInput.setText("")
-        jsInput.setText("")
+        setFieldText(cssInput, "")
+        setFieldText(jsInput, "")
         singleStatus.text = "Loaded: $name — ready to Build.\nএকটাই HTML ফাইল লোড হয়েছে — এখন Build করা যাবে।"
         finishImport()
     }
 
     private fun applyPartImport(tab: Int, text: String, name: String, kind: String) {
         when (tab) {
-            0 -> htmlInput.setText(text)
-            1 -> cssInput.setText(text)
-            else -> jsInput.setText(text)
+            0 -> setFieldText(htmlInput, text)
+            1 -> setFieldText(cssInput, text)
+            else -> setFieldText(jsInput, text)
         }
         showTab(tab)
         tabsStatus.text = "$kind loaded: $name\n$kind ফাইল তার ট্যাবে বসেছে।"
@@ -865,9 +1027,9 @@ class EditorActivity : Activity() {
             Toast.makeText(this, "Nothing importable in that ZIP", Toast.LENGTH_LONG).show()
             return
         }
-        if (result.html != null) htmlInput.setText(result.html)
-        if (result.css != null) cssInput.setText(result.css)
-        if (result.js != null) jsInput.setText(result.js)
+        if (result.html != null) setFieldText(htmlInput, result.html)
+        if (result.css != null) setFieldText(cssInput, result.css)
+        if (result.js != null) setFieldText(jsInput, result.js)
         zipImported = true
         applyMode(MODE_ZIP) // reveals the tabs below the ZIP card
         showTab(0)
@@ -901,9 +1063,30 @@ class EditorActivity : Activity() {
         val has = f.exists()
         removeLogoButton.visibility = if (has) View.VISIBLE else View.GONE
         if (has) {
-            val bmp = BitmapFactory.decodeFile(f.absolutePath)
-            if (bmp != null) logoPreview.setImageBitmap(bmp)
             logoStatus.text = "Custom logo set • আপনার লোগো সেট হয়েছে — তৈরি অ্যাপে এই লোগোই যাবে"
+            // V1.8: the PNG decode used to run HERE, on the UI thread,
+            // during buildEditor — a large logo stalled the editor open.
+            // Decode in the background; set the bitmap back on the UI
+            // thread only if the activity is alive and the logo file is
+            // still the project's icon (not removed/replaced meanwhile).
+            val path = f.absolutePath
+            Thread {
+                val bmp = try {
+                    BitmapFactory.decodeFile(path)
+                } catch (e: Exception) {
+                    null
+                }
+                if (bmp != null) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed &&
+                            ProjectStore.iconFile(this, project.id).absolutePath == path &&
+                            ProjectStore.iconFile(this, project.id).exists()
+                        ) {
+                            logoPreview.setImageBitmap(bmp)
+                        }
+                    }
+                }
+            }.start()
         } else {
             val t = templateIcon
             if (t != null) logoPreview.setImageBitmap(t)

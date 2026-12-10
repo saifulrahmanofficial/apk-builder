@@ -33,6 +33,8 @@ import java.util.zip.ZipInputStream
  * mipmap PNGs are replaced with PNGs generated from the user's logo) and its
  * own versionName/versionCode (patched into the binary manifest; the patch
  * is fail-safe — any structural surprise leaves the manifest untouched).
+ * V1.8: the manifest's launcher label is patched to the project's app name
+ * the same fail-safe way, so built apps no longer install as "Web App".
  */
 object ApkBuilder {
 
@@ -115,6 +117,26 @@ object ApkBuilder {
                 }
             } catch (e: Exception) {
                 // Keep the template's version — never fail a build over this.
+            }
+        }
+
+        // 3d) V1.8 label: ALWAYS patch the manifest's android:label (on
+        // <application> and on any launcher <activity> that carries one)
+        // to the project's app name, so the installed app shows the user's
+        // name in the launcher — not the template's "Web App". Runs after
+        // the version patch so it patches the freshest manifest bytes.
+        // Fail-safe exactly like the version patch: null keeps the current
+        // manifest, and any exception is swallowed.
+        val appName = project.appName.trim()
+        if (appName.isNotBlank()) {
+            try {
+                val manifest = entries["AndroidManifest.xml"]
+                if (manifest != null) {
+                    val patched = AxmlLabelPatch.patch(manifest, appName)
+                    if (patched != null) entries["AndroidManifest.xml"] = patched
+                }
+            } catch (e: Exception) {
+                // Keep the template's label — never fail a build over this.
             }
         }
 
