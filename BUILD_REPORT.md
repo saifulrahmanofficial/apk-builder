@@ -1,5 +1,97 @@
 # Build Report — APK Builder
 
+## V1.3 (2026-12-10) — benchmark design language: green/mint, vector icons, zero emojis
+
+User direction: keep our system and features exactly as they are, but make
+the pages look like the benchmark app "HTML to APK Builder" (Play Store,
+com.basitce.htmltoapk — screenshots supplied by the user). Verified from the
+full listing inspection: that app uses ZERO emojis anywhere (UI and store
+description alike — plain "•" bullets only), one green for every control,
+white cards on a very light mint page, colourful project tiles, and a
+floating pill bottom bar. DESIGN-ONLY overhaul — no feature changes:
+`ApkBuilder.kt` (engine), `FileImporter.kt`, `ProjectStore.kt` and `:shell`
+are untouched, and none of the benchmark's features were copied (no AAB, no
+keystore manager, no step wizard, no templates, no URL/PDF input). Our
+approved logo is unchanged.
+
+**Palette (`Ui.kt` rewritten):** page `#F3F8F4` very light mint; cards pure
+white `#FFFFFF`, 24dp radius, soft border `#E1ECE3`, 20dp padding; ONE
+primary — deep green `#1E8E4F` (dark-green text variant `#146C3C`, light-mint
+fill `#DFF3E6`); text near-black `#1C2A21`, secondary `#5F7166`, hints
+`#93A69A`; red kept only for the Delete button. Primary button is now a
+SOLID green fill (the old blue gradient helper is gone), secondary buttons
+are light-mint with dark-green text, tertiary are white outline. Segmented
+HTML/CSS/JS tabs sit on a light-mint track with a solid-green selected pill;
+selected code-mode card gets a mint fill + 2dp green border + a check-icon
+"Selected" marker. Checkboxes/progress tint use the same green.
+
+**Vector icons (21 new files in `app/src/main/res/drawable/`):** Material-style
+24dp single-colour vectors — ic_home, ic_plus, ic_download, ic_share,
+ic_folder, ic_eye, ic_check, ic_code, ic_file, ic_zip (+ ic_archive),
+ic_save, ic_arrow_back, ic_info, ic_delete, ic_settings, ic_build, ic_close,
+ic_warning, ic_chevron_right, ic_lock. New `Ui` helpers `icon()`,
+`iconDrawable()`, `sectionHeader()`, `topBar()`, `setModeMark()` tint and
+place them; every button factory gained an optional icon parameter. An
+automated scan of all `:app` Kotlin sources confirms NO emoji/symbol
+characters remain in any UI string (the plain "•" separator used in
+bilingual labels is kept — the benchmark uses the same plain bullet).
+
+**Home (`MainActivity` rewritten):** clean "My Projects" header (28sp bold)
++ one small grey helper line + a lock-icon trust line — the old hero card,
+logo block, step chips and emoji are gone. ONE solid-green "Create Project"
+button with a plus vector icon. Project cards are white with a colourful
+54dp square tile (colour picked deterministically per project from
+purple/teal/green/orange/blue, white code glyph), bold name, and a small
+grey "date • App: name" line; chevron is a vector icon. A FLOATING white
+pill bottom navigation bar (rounded-full, soft shadow, 16dp margins) holds
+Projects (selected: mint pill highlight + green icon/text), New Project
+(plus icon, opens the editor) and About (info icon, opens a clean About
+dialog: logo, "APK Builder", Version 1.3, bilingual what-it-does text,
+outline Close). Delete dialog uses a delete-icon section header.
+
+**Editor (`EditorActivity`, features unchanged):** top bar with a circular
+white back-arrow button + "App Editor" title replaces the hero card. Every
+section is a white card with an icon section header (settings gear = App
+Settings, download = Import Files, code = Code, wrench = Actions). All three
+import options and both code modes (Paste Single HTML Code / Separate tabs)
+are restyled in place; mode titles and import buttons lost their emojis for
+vector icons. Actions now have exactly ONE solid-green button (BUILD APK,
+wrench icon); Save is light-mint with a save icon, Preview is outline with
+an eye icon. Build progress and error dialogs are clean white cards with
+icon headers. The build-result dialog now mirrors the benchmark's "Build
+successful!" page: centred 88dp logo tile with a green circle check badge
+overlapping its bottom-right corner, "Build successful!" bold centred, app
+name bold centred, "file name • size" small grey centred, saved-location
+note, then Install (solid green, download icon), Share (light mint, share
+icon), Close (outline). Import status/toast texts and the default sample
+project strings are emoji-free too.
+
+**Preview (`PreviewActivity` restyled):** white top bar with circular back
+button, green eye vector icon, "Live Preview" title; a matching white bottom
+bar with an outline Close button. The WebView behaviour is unchanged.
+
+Versions: `:app` → versionName **1.3** / versionCode **4** in
+`app/build.gradle.kts`; workflow release tag/name → v1.3.
+
+### Local verification (fresh directory `~/workspace/apk-builder-verify-v13/`,
+### R generated from THIS project's own resources — nothing reused)
+
+| Check | Result |
+|---|---|
+| aapt2 compile + link of `:app` resources (fresh R.java for `com.apkbuilder.app`, incl. all 21 new vector drawables — all 21 present in the linked APK) | ✅ OK |
+| aapt2 compile + link of `:shell` resources (fresh R.java for `com.apkbuilder.shell`) | ✅ OK |
+| Standalone Kotlin compile-check of `:app` (android.jar + stdlib + androidx-core classes.jar + real apksig 8.5.2 jar) | ✅ exit 0, **0 errors**, all classes produced incl. redesigned `Ui`, `MainActivity`, `EditorActivity`, `PreviewActivity` |
+| Standalone Kotlin compile-check of `:shell` | ✅ exit 0, **0 errors** |
+| Emoji/symbol scan of all `:app` Kotlin sources | ✅ no emoji found (only the plain "•" label separator remains) |
+
+Notes (same as V1.1/V1.2): aapt2 link used verification-only manifest copies
+with the `package` attribute injected — AGP supplies it from the Gradle
+namespace in real builds; project manifests are unchanged. Not done here:
+GitHub push + Actions run for V1.3 (left to the parent agent) and on-device
+visual test (needs the built APK on a phone).
+
+---
+
 ## V1.2 (2026-12-09) — professional LIGHT theme + first-class single-file paste
 
 User verdict on V1.1: the dark-navy colours do not look trustworthy or
