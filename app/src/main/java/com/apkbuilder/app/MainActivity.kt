@@ -21,6 +21,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppLog.log(this, "APP", "MainActivity opened")
         Ui.lightStatusBar(this)
 
         // Outer frame so the pill bottom bar can float over the content.
@@ -80,7 +81,13 @@ class MainActivity : Activity() {
 
         // ---- ONE solid-green primary action ----
         root.addView(Ui.button(this, "Create Project  •  নতুন প্রজেক্ট", R.drawable.ic_plus) {
+            AppLog.log(this, "APP", "Create Project tapped")
             startActivity(Intent(this, ChooserActivity::class.java))
+        })
+
+        // ---- V1.6: in-app console log (diagnosis) ----
+        root.addView(Ui.secondaryButton(this, "Console • কনসোল লগ", R.drawable.ic_file) {
+            startActivity(Intent(this, ConsoleActivity::class.java))
         })
 
         // ---- Scrollable project cards (bottom padding clears the floating nav) ----
@@ -119,6 +126,47 @@ class MainActivity : Activity() {
         // ---- Floating pill bottom navigation ----
         outer.addView(buildBottomNav())
         setContentView(outer)
+
+        // V1.6 self-diagnosis: if a previous run crashed fatally, show the
+        // recorded trace so it can be screenshotted and sent to us.
+        maybeShowCrashLog()
+    }
+
+    /**
+     * V1.6: shows the crash trace recorded by [CrashLog] (if any) in a
+     * scrollable monospace dialog. Purely informational — normal use is
+     * never blocked; "Clear" deletes the stored trace.
+     */
+    private fun maybeShowCrashLog() {
+        try {
+            val trace = CrashLog.read(this) ?: return
+            val textView = TextView(this)
+            textView.text = trace
+            textView.typeface = android.graphics.Typeface.MONOSPACE
+            textView.textSize = 12f
+            textView.setTextColor(Ui.TEXT)
+            textView.setTextIsSelectable(true)
+            val padH = Ui.dp(this, 20)
+            val padV = Ui.dp(this, 12)
+            textView.setPadding(padH, padV, padH, padV)
+            val scroll = ScrollView(this)
+            scroll.layoutParams = android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                Ui.dp(this, 380)
+            )
+            scroll.addView(textView)
+            AlertDialog.Builder(this)
+                .setTitle("Previous crash • আগের ক্র্যাশ")
+                .setView(scroll)
+                .setPositiveButton("Clear • মুছুন") { dialog, _ ->
+                    CrashLog.clear(this)
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Close • বন্ধ") { dialog, _ -> dialog.dismiss() }
+                .show()
+        } catch (e: Exception) {
+            // The diagnosis dialog must never break the home screen.
+        }
     }
 
     /** White rounded-full floating bar: Projects (selected) / New Project / About. */
@@ -148,6 +196,7 @@ class MainActivity : Activity() {
             refresh()
         })
         nav.addView(navItem(R.drawable.ic_plus, "New Project", selected = false) {
+            AppLog.log(this, "APP", "Bottom nav New Project tapped")
             startActivity(Intent(this, ChooserActivity::class.java))
         })
         nav.addView(navItem(R.drawable.ic_info, "About", selected = false) {
@@ -203,7 +252,7 @@ class MainActivity : Activity() {
         card.addView(name)
         val info = Ui.subtitle(
             this,
-            "Version 1.5\n\n" +
+            "Version 1.6\n\n" +
                 "Paste or import HTML, CSS and JavaScript — or a whole project ZIP — " +
                 "preview it live, and build a real signed Android APK on this phone. " +
                 "No computer, no server, 100% offline.\n\n" +

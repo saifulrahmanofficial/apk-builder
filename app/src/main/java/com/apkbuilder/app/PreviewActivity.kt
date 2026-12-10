@@ -16,6 +16,7 @@ class PreviewActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Ui.lightStatusBar(this)
+        AppLog.log(this, "PREVIEW", "opened")
         title = "Preview • প্রিভিউ"
 
         val root = Ui.root(this)

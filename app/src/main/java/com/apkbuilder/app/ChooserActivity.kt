@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 
 /**
  * "Create New App" start screen — V1.5.
@@ -40,6 +42,18 @@ class ChooserActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            onCreateImpl()
+        } catch (e: Exception) {
+            // V1.6 safety net: if the styled chooser cannot build on this
+            // device, fall back to three plain buttons wired to the same
+            // onModePicked() logic, with the error printed on top.
+            buildFallbackChooser(e)
+        }
+    }
+
+    private fun onCreateImpl() {
+        AppLog.log(this, "CHOOSER", "opened")
         Ui.lightStatusBar(this)
 
         val root = Ui.root(this)
@@ -123,7 +137,52 @@ class ChooserActivity : Activity() {
         return card
     }
 
+    /**
+     * V1.6 fallback chooser: raw views only (no styled Ui helpers beyond
+     * dp/constants) — the caught exception in red monospace on top, then
+     * the same three choices as plain full-width buttons.
+     */
+    private fun buildFallbackChooser(error: Exception) {
+        AppLog.log(this, "CHOOSER", "FALLBACK chooser shown: ${error.javaClass.name}: ${error.message}")
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setBackgroundColor(Ui.BG)
+        val pad = Ui.dp(this, 18)
+        box.setPadding(pad, pad, pad, pad)
+
+        val errorView = TextView(this)
+        errorView.text = "Chooser error: ${error.javaClass.name}: ${error.message}\n\n" +
+            "তবু নিচের বোতামগুলো কাজ করবে — যেকোনো একটা চাপুন।"
+        errorView.setTextColor(Ui.DANGER)
+        errorView.textSize = 14f
+        errorView.typeface = android.graphics.Typeface.MONOSPACE
+        box.addView(errorView)
+
+        fun plainButton(label: String, picked: String): Button {
+            val b = Button(this)
+            b.text = label
+            b.isAllCaps = false
+            b.textSize = 16f
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = Ui.dp(this, 14)
+            b.layoutParams = lp
+            b.setOnClickListener { onModePicked(picked) }
+            return b
+        }
+        box.addView(plainButton("Full HTML File Converter", EditorActivity.MODE_SINGLE))
+        box.addView(plainButton("HTML, CSS, JS Builder", EditorActivity.MODE_TABS))
+        box.addView(plainButton("ZIP Project Builder", EditorActivity.MODE_ZIP))
+
+        val scrollView = ScrollView(this)
+        scrollView.addView(box)
+        setContentView(scrollView)
+    }
+
     private fun onModePicked(chosen: String) {
+        AppLog.log(this, "CHOOSER", "card tapped: $chosen")
         val forProjectId = intent.getStringExtra(EXTRA_FOR_PROJECT_ID)
         if (forProjectId != null) {
             // Mode-change round trip from the editor: hand the mode back.

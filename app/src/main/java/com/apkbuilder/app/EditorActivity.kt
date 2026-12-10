@@ -40,6 +40,11 @@ import java.util.zip.ZipInputStream
  * imports (and the preview file write) run on background threads with a
  * progress card, so the UI never freezes. Code boxes are fixed-height with
  * internal scrolling (see [Ui.codeInput]).
+ *
+ * V1.6: [onCreate] wraps the real setup ([onCreateImpl]) in a try/catch —
+ * if anything in it throws on a device, [buildFallbackEditor] shows a
+ * minimal working editor with the error printed on screen instead of the
+ * activity dying silently back to the home screen.
  */
 class EditorActivity : Activity() {
 
@@ -104,6 +109,20 @@ class EditorActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            onCreateImpl()
+        } catch (e: Exception) {
+            // V1.6 safety net: whatever made the full editor die on this
+            // device, the user still gets a working minimal editor — and
+            // the exact error on screen, ready to screenshot for us. (If
+            // even the fallback fails, CrashLog records that crash and
+            // MainActivity shows the trace on the next launch.)
+            AppLog.log(this, "EDITOR", "FALLBACK triggered: ${e.javaClass.name}: ${e.message}")
+            buildFallbackEditor(e)
+        }
+    }
+
+    private fun onCreateImpl() {
         Ui.lightStatusBar(this)
 
         val existingId = intent.getStringExtra(EXTRA_PROJECT_ID)
@@ -125,18 +144,181 @@ class EditorActivity : Activity() {
         }
         zipImported = mode == MODE_ZIP &&
             (project.html.isNotBlank() || project.css.isNotBlank() || project.js.isNotBlank())
+        AppLog.log(this, "EDITOR", "onCreate start, mode=$mode, new=$isNewProject")
 
         // Only the editor is built — no chooser, no second container.
         val root = Ui.root(this)
         editorContainer = buildEditor()
+        AppLog.log(this, "EDITOR", "buildEditor done")
         scrollView = ScrollView(this)
         scrollView.addView(editorContainer)
         root.addView(scrollView)
         setContentView(root)
 
         applyMode(mode)
+        AppLog.log(this, "EDITOR", "applyMode done — editor shown")
 
         loadTemplateIconAsync()
+    }
+
+    // ------------------------------------------------------------------
+    // V1.6 fallback editor (safety net if the full editor fails to build)
+    // ------------------------------------------------------------------
+
+    /**
+     * Minimal but genuinely functional editor, shown when [onCreateImpl]
+     * throws on a device: the caught exception in red monospace at the top
+     * (screenshot-diagnosable), then project name, app name, version
+     * fields, fullscreen toggle and ONE fixed-height code box holding the
+     * full HTML document — single-mode semantics, so [effectiveDoc] uses
+     * `DocCombiner.combine(html, "", "")` exactly as the real single mode
+     * does. Save, Preview and BUILD APK are the real shared code paths.
+     *
+     * Every lateinit field those paths touch is assigned here — hidden
+     * dummy views where the fallback has no use for the real one
+     * ([htmlInput] points at the same box as [singleInput], [cssInput] /
+     * [jsInput] are unattached EditTexts that simply preserve the saved
+     * CSS/JS through [collectIntoProject]) — so nothing can crash on an
+     * uninitialised field.
+     */
+    private fun buildFallbackEditor(error: Exception) {
+        if (!::project.isInitialized) {
+            val existingId = intent.getStringExtra(EXTRA_PROJECT_ID)
+            isNewProject = existingId == null
+            project = if (existingId != null) {
+                try {
+                    ProjectStore.load(this, existingId)
+                } catch (e: Exception) {
+                    null
+                } ?: newProject()
+            } else {
+                newProject()
+            }
+        }
+        mode = MODE_SINGLE
+        project.mode = MODE_SINGLE
+        project.singleFile = true
+        zipImported = false
+
+        // Dummy stand-ins for views only the full editor uses.
+        modeIconWrap = LinearLayout(this)
+        modeNameView = TextView(this)
+        modeDescView = TextView(this)
+        singleCard = LinearLayout(this)
+        singleCard.visibility = View.GONE
+        zipCard = LinearLayout(this)
+        zipCard.visibility = View.GONE
+        tabsCard = LinearLayout(this)
+        tabsCard.visibility = View.GONE
+        singleStatus = TextView(this)
+        zipStatus = TextView(this)
+        tabsStatus = TextView(this)
+        tabLabel = TextView(this)
+        logoPreview = ImageView(this)
+        logoStatus = TextView(this)
+        removeLogoButton = Button(this)
+
+        Ui.lightStatusBar(this)
+        val root = Ui.root(this)
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        editorContainer = box
+
+        box.addView(
+            Ui.topBar(this, "App Editor", "Safe mode • সেফ মোড — পুরো এডিটর খুলতে পারেনি") { finish() }
+        )
+
+        val errorView = TextView(this)
+        errorView.text = "Editor error: ${error.javaClass.name}: ${error.message}"
+        errorView.setTextColor(Ui.DANGER)
+        errorView.textSize = 13.5f
+        errorView.typeface = android.graphics.Typeface.MONOSPACE
+        val errLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        errLp.topMargin = Ui.dp(this, 12)
+        errorView.layoutParams = errLp
+        box.addView(errorView)
+
+        val card = Ui.card(this, 14)
+        card.addView(Ui.label(this, "Project name • প্রজেক্টের নাম"))
+        nameInput = Ui.input(this, "e.g. My Calculator")
+        nameInput.setText(project.name)
+        card.addView(nameInput)
+
+        card.addView(Ui.label(this, "App name (shown in the built app) • অ্যাপের নাম"))
+        appNameInput = Ui.input(this, "e.g. My Calculator")
+        appNameInput.setText(project.appName)
+        card.addView(appNameInput)
+
+        card.addView(Ui.label(this, "Version Name • ভার্সন নাম"))
+        versionNameInput = Ui.input(this, "e.g. 1.0")
+        versionNameInput.setText(project.versionName)
+        card.addView(versionNameInput)
+
+        card.addView(Ui.label(this, "Version Code • ভার্সন কোড"))
+        versionCodeInput = Ui.input(this, "e.g. 1")
+        versionCodeInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        versionCodeInput.setText(project.versionCode.toString())
+        card.addView(versionCodeInput)
+
+        fullscreenBox = CheckBox(this)
+        fullscreenBox.text = "Fullscreen in built app • তৈরি অ্যাপ ফুলস্ক্রিন হবে"
+        fullscreenBox.setTextColor(Ui.TEXT)
+        fullscreenBox.textSize = 16f
+        fullscreenBox.isChecked = project.fullscreen
+        fullscreenBox.buttonTintList = Ui.accentTint()
+        val fsLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        fsLp.topMargin = Ui.dp(this, 14)
+        fullscreenBox.layoutParams = fsLp
+        card.addView(fullscreenBox)
+
+        card.addView(Ui.label(this, "Full HTML Code • পুরো HTML কোড"))
+        val codeBox = Ui.codeInput(
+            this,
+            "Paste the COMPLETE single HTML file here — from <!DOCTYPE html> or <html> … to </html>"
+        )
+        codeBox.setText(project.html)
+        singleInput = codeBox
+        htmlInput = codeBox
+        cssInput = EditText(this)
+        cssInput.setText(project.css)
+        jsInput = EditText(this)
+        jsInput.setText(project.js)
+        card.addView(codeBox)
+        box.addView(card)
+
+        box.addView(Ui.secondaryButton(this, "Save Project • সেভ করুন", R.drawable.ic_save) {
+            collectIntoProject()
+            ProjectStore.save(this, project)
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+        })
+        box.addView(Ui.ghostButton(this, "Live Preview • লাইভ দেখুন", R.drawable.ic_eye) {
+            collectIntoProject()
+            ProjectStore.save(this, project)
+            val doc = effectiveDoc()
+            val previewFile = File(cacheDir, "preview.html")
+            Thread {
+                try {
+                    previewFile.writeText(doc)
+                } catch (e: Exception) {
+                    // PreviewActivity shows its own fallback if the file is missing.
+                }
+                runOnUiThread { startActivity(Intent(this, PreviewActivity::class.java)) }
+            }.start()
+        })
+        box.addView(Ui.button(this, "BUILD APK • অ্যাপ বানান", R.drawable.ic_build) {
+            collectIntoProject()
+            ProjectStore.save(this, project)
+            buildApk()
+        })
+
+        scrollView = ScrollView(this)
+        scrollView.addView(box)
+        root.addView(scrollView)
+        setContentView(root)
     }
 
     // ------------------------------------------------------------------
@@ -757,6 +939,7 @@ class EditorActivity : Activity() {
                 }
             } catch (e: Exception) {
                 // Preview tile simply stays blank/default — not critical.
+                AppLog.log(this, "EDITOR", "template icon load failed: ${e.javaClass.simpleName}: ${e.message}")
             }
         }.start()
     }
@@ -910,6 +1093,7 @@ class EditorActivity : Activity() {
     }
 
     private fun buildApk() {
+        AppLog.log(this, "BUILD", "build started, mode=$mode")
         val progress = showProgress(
             "Building your APK…", "অ্যাপ তৈরি হচ্ছে — কয়েক সেকেন্ড অপেক্ষা করুন", R.drawable.ic_build
         )
@@ -921,11 +1105,13 @@ class EditorActivity : Activity() {
                 val result = ApkBuilder.build(appContext, snapshot, doc)
                 runOnUiThread {
                     progress.dismiss()
+                    AppLog.log(this, "BUILD", "build success: ${result.file.name} (${result.file.length()} bytes)")
                     showBuildResult(result)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
                     progress.dismiss()
+                    AppLog.log(this, "BUILD", "build failed: ${e.javaClass.simpleName}: ${e.message}")
                     showBuildError(e.message ?: e.toString())
                 }
             }
