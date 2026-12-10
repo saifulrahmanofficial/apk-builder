@@ -1,5 +1,120 @@
 # Build Report — APK Builder
 
+## V1.6 (2026-12-10) — crash-proofing + self-diagnosis (CrashLog, fallback editors, in-app Console)
+
+User report on V1.5: tapping ANY chooser card black-flashes and returns
+to My Projects. The V1.5 code in the GitHub repo is byte-identical to the
+locally verified source (md5-checked) and compiles clean, so
+`EditorActivity` (and possibly `ChooserActivity`) is dying during
+`onCreate` **on the user's device, at runtime**, for a reason a full
+static code review did NOT find. V1.6 does not guess another fix.
+Instead it (1) makes every screen survive an `onCreate` failure with a
+working fallback, (2) records fatal crashes to disk, and (3) adds an
+in-app console log — so the next failure shows us the exact exception,
+on screen, ready to screenshot.
+
+**Honest status: the root cause is still unknown.** It stays unknown
+until the user's phone displays the recorded trace / console lines and
+he sends us the screenshot. V1.6 is the release that makes that
+diagnosis possible while keeping the app usable in the meantime.
+
+### Crash-proofing
+
+* **NEW `CrashLog.kt`** — object with `install()` / `read(context)` /
+  `clear(context)`. `install()` sets the default uncaught-exception
+  handler: it appends the full stack trace (timestamp, app version,
+  thread name; newest first, file capped at ~8 KB) to
+  `filesDir/crash_log.txt`, then delegates to the previous handler so
+  the process still dies the normal Android way. Recording itself is
+  fully try/catch-guarded.
+* **NEW `BuilderApp.kt`** — `Application` subclass whose `onCreate`
+  stores the instance and calls `CrashLog.install()` before any
+  activity starts. Registered in the manifest
+  (`android:name=".BuilderApp"`).
+* **`MainActivity`** — at the end of `onCreate`, if a stored crash trace
+  exists it is shown in an AlertDialog titled "Previous crash • আগের
+  ক্র্যাশ": the trace in a scrollable, selectable monospace TextView,
+  with "Clear • মুছুন" (deletes the trace) and "Close • বন্ধ" buttons.
+  The check itself is try/catch-wrapped — the diagnosis dialog can never
+  break the home screen, and normal use is never blocked.
+* **`EditorActivity`** — the whole `onCreate` body moved to
+  `onCreateImpl()` behind a try/catch. On ANY exception,
+  `buildFallbackEditor(e)` builds a minimal but genuinely functional
+  editor instead of the activity dying: topBar "App Editor", the caught
+  error in red monospace ("Editor error: <class>: <message>"), then
+  project name, app name, version name/code, fullscreen toggle and ONE
+  fixed-height code box for the full HTML (single-mode semantics —
+  `effectiveDoc()` combines it exactly like the real single mode), with
+  working Save / Preview / BUILD APK through the existing
+  `collectIntoProject()` / `buildApk()` paths. To keep those shared
+  paths safe, the fallback assigns EVERY lateinit field they touch:
+  `htmlInput` points at the same box as `singleInput`, `cssInput` /
+  `jsInput` are unattached EditTexts that preserve the saved CSS/JS,
+  and the mode-row / card / status / logo views get hidden dummy
+  stand-ins. Mode is forced to `MODE_SINGLE` in the fallback.
+* **`ChooserActivity`** — same treatment: body moved to `onCreateImpl()`
+  behind try/catch; the fallback shows the error text on top and three
+  plain full-width Buttons with the same labels, wired to the same
+  `onModePicked()` logic (raw views only — no styled Ui helpers).
+
+### In-app console log (user's explicit request)
+
+* **NEW `AppLog.kt`** — object with `log(context, tag, message)` /
+  `read(context)` / `clear(context)`. Each call appends one line
+  (`HH:mm:ss.SSS [TAG] message`) to `filesDir/app_log.txt`, capped at
+  ~64 KB by trimming the head; an in-memory copy is kept as a fallback.
+  ALL file IO is try/catch-wrapped — logging can never crash the app.
+* **NEW `ConsoleActivity.kt`** — registered in the manifest
+  (`exported=false`). Shows the log in a scrollable monospace TextView
+  (auto-scrolled to the newest line), topBar "Console • কনসোল লগ", and
+  Refresh • রিফ্রেশ / Copy • কপি (clipboard) / Clear • মুছুন buttons.
+* **Entry point** — `MainActivity` has a new "Console • কনসোল লগ"
+  secondary button directly under the Create Project button. The
+  Projects / New Project / About bottom nav is unchanged.
+* **Wired log points** — MainActivity: open, Create Project tap,
+  bottom-nav New Project tap. ChooserActivity: opened, card tapped
+  (with the mode), fallback shown. EditorActivity: onCreate start
+  (mode + new/existing), buildEditor done, applyMode done — editor
+  shown, FALLBACK triggered (with the exception), template-icon load
+  failure. Build: started / success (file name + size) / failed.
+  PreviewActivity: opened. ConsoleActivity: opened. And the
+  `CrashLog` handler also mirrors every fatal crash into AppLog with
+  tag `CRASH`, so the console shows the crash next to the events that
+  led to it.
+
+### How the diagnosis will work
+
+User taps through the app → if a screen fails, either its fallback
+opens (error printed on screen) or the crash is recorded → he opens
+**Console** from the home screen (or sees the crash dialog on next
+launch) → screenshots it → we read the exact exception class, message
+and stack frame, and fix the real cause in the next release.
+
+* Versions: `:app` → versionName **1.6** / versionCode **7**; workflow
+  release tag/name → v1.6; About dialog says Version 1.6. Everything
+  else from V1.5 is untouched.
+
+### Local verification (fresh directory `~/workspace/apk-builder-verify-v16/`,
+### R generated from THIS project's own resources — nothing reused)
+
+| Check | Result |
+|---|---|
+| aapt2 compile + link of `:app` resources (fresh R.java for `com.apkbuilder.app`; verification manifest copy includes `.BuilderApp` and `.ConsoleActivity`) | ✅ OK — `app-linked.apk` produced |
+| aapt2 compile + link of `:shell` resources (fresh R.java for `com.apkbuilder.shell`) | ✅ OK — `shell-linked.apk` produced |
+| Standalone Kotlin compile-check of `:app` (android.jar + stdlib 2.0.20 + androidx-core classes.jar + real apksig 8.5.2 jar) | ✅ exit 0, **0 errors**, all classes produced incl. new `CrashLog`, `BuilderApp`, `AppLog`, `ConsoleActivity` |
+| Standalone Kotlin compile-check of `:shell` | ✅ exit 0, **0 errors** |
+| Emoji/symbol scan of all `:app` Kotlin sources (incl. `CrashLog.kt`, `BuilderApp.kt`, `AppLog.kt`, `ConsoleActivity.kt`) | ✅ **0 hits** |
+
+Notes: as in V1.1–V1.5, aapt2 link used verification-only manifest
+copies with the `package` attribute injected — AGP supplies it from the
+Gradle namespace in real builds; the project manifest itself only gained
+the `android:name=".BuilderApp"` attribute and the `.ConsoleActivity`
+entry. Not done here: GitHub push + Actions run for V1.6 (left to the
+parent agent) and the on-device test — which is precisely the point of
+this release: the phone itself will now tell us what is failing on it.
+
+---
+
 ## V1.5 (2026-12-10) — BUG FIX: chooser moved to its own activity (ChooserActivity)
 
 User report on V1.4 (with screenshot of the "Create New App" chooser):
