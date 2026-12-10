@@ -1,5 +1,135 @@
 # Build Report — APK Builder
 
+## V1.4 (2026-12-10) — chooser start screen, fixed code boxes, no-freeze imports, own logo + version for built apps
+
+User direction (two messages): (1) Tapping New Project must NOT dump all
+paste options at once — first a clean start screen with three stacked
+options (Full HTML File Converter / HTML, CSS, JS Builder / ZIP Project
+Builder, vector icons), each opening the editor configured for that mode
+only; code boxes must stay ONE fixed size however much code is pasted
+(code scrolls inside the box); the app must never freeze or stick.
+(2) Built apps get the user's OWN logo (gallery upload or download from a
+link) and their own version name/code. The V1.3 design language is kept
+throughout (light mint/white, ONE deep green `#1E8E4F`, vector icons, zero
+emojis — scan confirms 0). `:shell` is untouched.
+
+**1) Chooser start screen (`EditorActivity` rewritten).** A new project
+opens a "Create New App" step: back-arrow top bar, small grey bilingual
+subtitle, and three white menu cards — light-mint rounded-square vector
+icon tile (ic_file / ic_code / ic_zip), bold title, one-line grey
+description, chevron. Tapping one opens the editor for that mode only:
+*single* = App Settings + one full-HTML code box + "Upload .html File"
+button in the same card (no tabs, no other imports); *tabs* = App Settings
++ segmented HTML/CSS/JS tabs + the three separate upload buttons (no
+single paste box, no ZIP card); *zip* = App Settings + a ZIP card with one
+big solid-green upload button and a status/summary line, and after a
+successful import the tabs card is revealed below it with the extracted
+code, ready to edit. A mode row at the top of the editor (icon tile + mode
+name + a pill "Change" button) returns to the chooser; typed code is never
+lost (the single field and the HTML tab share their text across switches).
+Existing projects open straight into their saved mode. The mode is
+persisted as a new `Project.mode` field ("single"/"tabs"/"zip") in
+ProjectStore JSON with backward-compatible migration (old projects:
+`singleFile=true` → "single", else "tabs"; the legacy `singleFile` flag is
+still written, kept in sync: `singleFile == (mode == "single")`). The old
+Import card and the in-editor mode-switch cards are gone — their features
+live on inside the per-mode sections.
+
+**2) Fixed-size code boxes (`Ui.codeInput`).** Fixed 300dp height for all
+four code fields, monospace, vertical scrollbar inside the box (always
+visible, `SCROLLBARS_INSIDE_INSET`). An `OnTouchListener` calls
+`requestDisallowInterceptTouchEvent(true)` on ACTION_DOWN/MOVE (and
+releases on UP/CANCEL), so dragging inside a code box scrolls the CODE,
+never the page. The box cannot grow — `minLines` is gone.
+
+**3) No freezes.** Every file import (single/separate/ZIP) now reads and
+extracts on a background `Thread` behind the clean progress-card dialog
+and applies results via `runOnUiThread` (previously the reads ran inside
+`onActivityResult` on the UI thread). The preview file write also moved to
+a background thread. Build already ran on a background thread and still
+does. No text watchers were added.
+
+**4a) Own logo (`EditorActivity` App Settings + `ProjectStore.iconFile`).**
+The settings card shows an "App Logo" section: a 72dp rounded preview tile
+(the user's logo when set, otherwise the template APK's own launcher icon,
+read out of `assets/template.apk` on a background thread), "Upload from
+Gallery" (SAF `image/*` picker; decode + validate + store run in the
+background), "Logo from Link" (clean dialog: URL field + Download button;
+the download runs on a background thread with in-dialog progress and
+in-dialog error messages, 10 MB cap, and the bytes must decode as a bitmap
+before anything is saved), and a "Remove Logo" button that appears only
+when a custom logo is set. The chosen image is stored per project as PNG
+(scaled to at most 512px) at `files/projects/<id>_icon.png`; deleting a
+project now deletes its icon too.
+
+**4b) Own version (`Project.versionName` / `versionCode`).** Two new
+settings fields (defaults "1.0" / 1), persisted in the project JSON
+(backward compatible), and written into `assets/config.json` at every
+build.
+
+**4c) Build-time icon replacement (`ApkBuilder` + new `IconFactory` +
+`IconPatch`).** When a project has a custom logo, `IconFactory` generates
+launcher PNGs from it — centre-crop to square, per-density sizes
+(mdpi 48, hdpi 72, xhdpi 96, xxhdpi 144, xxxhdpi 192), a circular-masked
+`ic_launcher_round.png`, and an `ic_launcher_foreground.png` on the 108dp
+adaptive grid (432px at xxxhdpi) with the image centred in the ~66% safe
+zone on transparency. `IconPatch` (pure Kotlin, no Android imports)
+replaces template entries under `res/` whose folder is a known-density
+`mipmap-*` (suffixes like `-v4` handled) and whose file name is one of the
+three launcher names; unknown densities are skipped safely. No custom logo
+→ the template entries are byte-identical to before, and any decode failure
+falls back to the default icon instead of failing the build.
+
+**4d) Version in the built manifest (`AxmlVersionPatch`, pure Kotlin).**
+When a project sets a non-default version, the template's binary
+AndroidManifest.xml is patched during the zip rewrite: versionCode (typed
+int) is patched in place; versionName is handled by APPENDING the new
+string to the AXML string pool (existing indices never move) and pointing
+the attribute at it, so any length works. The patcher self-checks its own
+output and returns null on any structural surprise (missing attributes,
+styled string pool, malformed chunks) — the build then keeps the template
+manifest untouched. This is the one authorised change inside the build
+path; everything else in `ApkBuilder.kt` is unchanged.
+
+Versions: `:app` → versionName **1.4** / versionCode **5**; workflow
+release tag/name → v1.4. The About dialog now says Version 1.4.
+
+### Local verification (fresh directory `~/workspace/apk-builder-verify-v14/`,
+### R generated from THIS project's own resources — nothing reused)
+
+| Check | Result |
+|---|---|
+| aapt2 compile + link of `:app` resources (fresh R.java for `com.apkbuilder.app`) | ✅ OK |
+| aapt2 compile + link of `:shell` resources (fresh R.java for `com.apkbuilder.shell`) | ✅ OK |
+| Standalone Kotlin compile-check of `:app` (android.jar + stdlib + androidx-core classes.jar + real apksig 8.5.2 jar) | ✅ exit 0, **0 errors**, all classes incl. rewritten `EditorActivity`, `IconPatch`, `AxmlVersionPatch`, `IconFactory` |
+| Standalone Kotlin compile-check of `:shell` | ✅ exit 0, **0 errors** |
+| Emoji/symbol scan of all `:app` Kotlin sources | ✅ **0 hits** |
+| Icon + version JVM harness — the REAL `IconPatch` / `AxmlVersionPatch` / `ZipRewriter` + apksig signing with the real builder key, over a real aapt2-linked template whose manifest carries versionCode=1 / versionName="1.0", with PIL-generated icons built to the same spec as `IconFactory` | ✅ **ALL PASSED** (details below) |
+
+Harness details: icons replaced **11/11** template entries (5 launcher +
+5 round + 1 foreground — only xxxhdpi ships a foreground); every replaced
+entry in the signed APK is byte-identical to the generated PNG, with exact
+per-density dimensions (48/72/96/144/192), transparent corners on the round
+icons, and a 432×432 foreground with transparent corners and the image
+centred. `aapt2 dump badging` on the signed APK reports
+**versionCode='7' versionName='9.9'** (patched from 1 / "1.0"), and a
+second run with a long name reports **versionCode='42'
+versionName='10.25.3-beta-longname'** — the string-pool append works for
+any length. `zipalign -c 4` passes on both. `apksigner verify` passes with
+`--min-sdk-version 24`; a plain `apksigner verify` complains only because
+the aapt2 stand-in template has no `<uses-sdk>` element (the real
+Gradle-built template has minSdk 24 injected by AGP, and ApkBuilder signs
+with minSdk 24) — a stand-in artifact, not a product issue. Null-safety
+test: patching the plain shell manifest (no version attributes at all)
+returns null, leaving the manifest untouched. IconFactory's Android-Bitmap
+generation itself cannot run on a JVM (android.graphics is stubbed there);
+it is compile-checked, and the zip-level replacement it feeds was verified
+end-to-end as described. Not done here: GitHub push + Actions run for V1.4
+(left to the parent agent) and on-device visual test (needs the built APK
+on a phone).
+
+---
+
 ## V1.3 (2026-12-10) — benchmark design language: green/mint, vector icons, zero emojis
 
 User direction: keep our system and features exactly as they are, but make
