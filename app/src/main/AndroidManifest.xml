@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
+        android:name=".BuilderApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -23,6 +24,10 @@
 
         <activity
             android:name=".ChooserActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ConsoleActivity"
             android:exported="false" />
 
         <activity
