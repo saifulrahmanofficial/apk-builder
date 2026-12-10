@@ -22,6 +22,10 @@
         </activity>
 
         <activity
+            android:name=".ChooserActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".EditorActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
