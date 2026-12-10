@@ -1,5 +1,130 @@
 # Build Report — APK Builder
 
+## V1.8 (2026-12-10) — built-app launcher name fix + editor open-speed fixes
+
+### 1. The built app now installs under the user's own name (was: "Web App")
+
+**Root cause (found in the shell template, not guessed):**
+`shell/src/main/AndroidManifest.xml` carries a **literal**
+`android:label="Web App"` on `<application>` (the launcher activity has
+no label of its own, so it inherits the application label). Nothing in
+the build ever rewrote it — `config.json`'s `appName` only changes the
+shell's in-app title bar. The user's V1.7 test proved it end to end:
+build succeeded, his custom logo WAS applied, but the installed app sat
+in his launcher labelled "Web App" despite App name =
+"পোল্যাকান্দি মানবতার স্পন্দন".
+
+**Fix:** new `AxmlLabelPatch` in `IconPatch.kt`, a sibling of the V1.4
+`AxmlVersionPatch` (same string-pool-append technique, same fail-safe
+contract). `ApkBuilder.build` now runs it on EVERY build (step 3d, after
+the version patch, on the freshest manifest bytes) whenever the app
+name is non-blank. It repoints the `android:label` attribute of
+`<application>` — and of any `<activity>`/`<activity-alias>` that
+carries a label — at the project's app name:
+
+* label stored as a **literal string** → repointed at the appended pool
+  entry for the name;
+* label stored as a **resource reference** (`@string/...`) → the
+  attribute's typed value is converted in place to `TYPE_STRING`
+  pointing at that pool entry (rawValue set too, as aapt2 stores
+  literal labels);
+* the name is appended to the pool in the pool's own encoding
+  (UTF-8/UTF-16), so Bengali/Unicode names of any length work;
+* any structural surprise (no label attribute anywhere, styled pool,
+  malformed chunks) returns null and the build keeps the manifest it
+  already had — never a broken APK over a name.
+
+### 2. Editor open-speed fixes (saved projects opened with a long delay)
+
+Two concrete main-thread costs on the open path are removed, plus the
+interaction stalls they caused with a large pasted project:
+
+* **Logo decode off the UI thread.** `refreshLogoUi()` decoded the
+  project's icon PNG with `BitmapFactory.decodeFile` on the UI thread
+  during `buildEditor`. It now decodes on a background thread and sets
+  the bitmap via `runOnUiThread`, guarded by `isFinishing`/`isDestroyed`
+  and by the icon file still being the project's current icon. The
+  template-icon path was already background and is unchanged.
+* **Deferred code-field loading.** `buildEditor` used to `setText()` all
+  four code fields synchronously during `onCreate` — the single field
+  TWICE (an eager load plus a duplicate "initial sync" call). With a
+  real project (a full poster app, plausibly hundreds of KB of HTML)
+  that blocked the first frame for seconds and made every later
+  re-layout (e.g. toggling the Fullscreen checkbox) crawl. Now:
+  * no code field is setText()ed during `onCreate` at all, and the
+    duplicate calls are gone;
+  * after the first frame (`editorContainer.post {}`), the field
+    visible in the current mode/tab loads;
+  * hidden fields load lazily on first show (`showTab`, mode switches
+    via `applyMode` — which stages the text through `project` when the
+    destination field is not loaded yet);
+  * imports mark their fields loaded with the imported text.
+  * **Correctness:** `collectIntoProject()` first calls
+    `loadAllFields()`, which materialises any not-yet-loaded field from
+    the project. It runs only at save/build/preview/mode-change time —
+    never on the open path — so Save/Build/Preview see exactly the text
+    the pre-V1.8 eager editor held: loaded fields contribute their
+    edited text, unloaded fields the project's stored value.
+    Byte-identical results, new and existing projects.
+* **Console timing lines** (so the phone itself proves the improvement):
+  `existing project opened in <X>ms` (onCreate start → end of
+  applyMode), `code text loaded: <N> chars in <X>ms` for the largest
+  deferred load, and a log-only `fullscreen toggled` listener on the
+  checkbox (no behaviour change — the value is still read in
+  `collectIntoProject` as before).
+
+**What was NOT changed, honestly:** the editor still builds its full
+view tree on open (all cards, all fields exist from the start — only
+their *text* is deferred), and with extremely large pasted code (e.g.
+HTML with embedded base64 images) Android's text layout can still make
+scrolling inside a code box heavy on a low-end phone. V1.8 removes the
+open-time and interaction-time main-thread costs we control (icon
+decode, synchronous giant setText, duplicate setText); it does not
+virtualise the text editor itself.
+
+### Verification (fresh dir `~/workspace/apk-builder-verify-v18/`, R from this project's own resources)
+
+* aapt2 compile + link `:app` and `:shell` — OK.
+* Standalone Kotlin compile-check `:app` and `:shell` — exit 0, **0 errors**.
+* Emoji scan of all `:app` + `:shell` Kotlin sources — **0 hits**.
+* **Label harness** (the real pipeline — inject doc/config → icons →
+  version patch → label patch → ZipRewriter → apksig with the real
+  builder key — over a real aapt2-linked shell template whose manifest
+  matches production: versionCode 1 / versionName 1.0, literal label
+  "Web App", no activity label), with appName
+  "পোল্যাকান্দি মানবতার স্পন্দন", version 2.5 / code 7, custom icons:
+  * baseline badging (template, before patch):
+    `application-label:'Web App'`, `versionCode='1' versionName='1.0'`
+  * after patch + sign — actual `aapt2 dump badging` lines:
+    ```
+    package: name='com.apkbuilder.shell' versionCode='7' versionName='2.5' ...
+    application-label:'পোল্যাকান্দি মানবতার স্পন্দন'
+    ```
+  * icons replaced 11/11; `zipalign -c 4` exit 0; `apksigner verify`
+    (plain and `--min-sdk-version 24`) exit 0 — "Verified using v2
+    scheme: true / v3 scheme: true".
+  * a byte-level string-pool parse of the signed APK confirms the
+    stored label equals the Bengali name **codepoint for codepoint**
+    (28 chars) — not just console rendering.
+* **@string-reference case** (template variant whose `<application>`
+  AND launcher `<activity>` both use `android:label="@string/app_name"`):
+  after patch + sign, badging shows BOTH
+  `application-label:'পোল্যাকান্দি মানবতার স্পন্দন'` and
+  `launchable-activity: ... label='পোল্যাকান্দি মানবতার স্পন্দন'` —
+  the references were converted to the literal name; zipalign and
+  apksigner pass as above.
+* **Null-safety:** a template with NO label attribute anywhere →
+  `AxmlLabelPatch` returns null (original manifest kept); blank app
+  name → null; the plain shell link (no version attributes) still →
+  `AxmlVersionPatch` null, as in V1.4.
+* Harness note (honest): the first harness run appeared to corrupt the
+  Bengali name (the pool filled with U+FFFD). Byte-level inspection
+  proved the corruption happened BEFORE the patcher — this sandbox's
+  JVM starts with an ASCII default charset and mangles non-ASCII
+  command-line arguments into U+FFFD (one per UTF-8 byte). The harness
+  now reads the name from a UTF-8 file; the patcher itself was never at
+  fault, and on Android (always UTF-8) this cannot occur.
+
 ## V1.7 (2026-12-10) — TARGETED FIX: editor draw crash (scrollbar NPE), root cause PROVEN by the V1.6 console
 
 The V1.6 in-app console + crash log did exactly what they were shipped
