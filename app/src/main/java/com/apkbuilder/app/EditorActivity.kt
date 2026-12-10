@@ -68,26 +68,14 @@ class EditorActivity : Activity() {
         val scrollContent = LinearLayout(this)
         scrollContent.orientation = LinearLayout.VERTICAL
 
-        // ---- Header hero: logo + title side by side ----
-        val hero = Ui.heroCard(this)
-        val heroRow = LinearLayout(this)
-        heroRow.orientation = LinearLayout.HORIZONTAL
-        heroRow.gravity = android.view.Gravity.CENTER_VERTICAL
-        heroRow.addView(Ui.logoImage(this, 52))
-        val heroTexts = LinearLayout(this)
-        heroTexts.orientation = LinearLayout.VERTICAL
-        val heroTextsLp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        heroTextsLp.leftMargin = Ui.dp(this, 14)
-        heroTexts.layoutParams = heroTextsLp
-        heroTexts.addView(Ui.title(this, "App Editor", 24f))
-        heroTexts.addView(Ui.subtitle(this, "Code লিখুন, Preview দেখুন, এক ট্যাপে APK বানান", 13.5f))
-        heroRow.addView(heroTexts)
-        hero.addView(heroRow)
-        scrollContent.addView(hero)
+        // ---- Top bar: back arrow + title (benchmark editor style) ----
+        scrollContent.addView(
+            Ui.topBar(this, "App Editor", "Code লিখুন, Preview দেখুন, এক ট্যাপে APK বানান") { finish() }
+        )
 
         // ---- Settings card ----
         val settingsCard = Ui.card(this, 16)
-        settingsCard.addView(Ui.cardTitle(this, "⚙️  App Settings"))
+        settingsCard.addView(Ui.sectionHeader(this, R.drawable.ic_settings, "App Settings"))
         settingsCard.addView(Ui.subtitle(this, "অ্যাপের তথ্য", 13.5f))
 
         val nameLabel = Ui.label(this, "Project name • প্রজেক্টের নাম")
@@ -122,7 +110,7 @@ class EditorActivity : Activity() {
 
         // ---- Import card (V1.1): three clearly separated ways to bring code in ----
         val importCard = Ui.card(this, 16)
-        importCard.addView(Ui.cardTitle(this, "📥  Import Files"))
+        importCard.addView(Ui.sectionHeader(this, R.drawable.ic_download, "Import Files"))
         importCard.addView(Ui.subtitle(this, "ফাইল থেকে কোড আনুন — টাইপ না করেও অ্যাপ বানানো যাবে", 13.5f))
 
         // Option 1 — one single HTML file (everything inline in that one file).
@@ -137,7 +125,7 @@ class EditorActivity : Activity() {
                 13f
             )
         )
-        singleBox.addView(Ui.importButton(this, "📄  Pick Single HTML File • HTML ফাইল নিন") {
+        singleBox.addView(Ui.importButton(this, "Pick Single HTML File • HTML ফাইল নিন", R.drawable.ic_file) {
             pickFile(REQ_SINGLE_HTML, "text/html", arrayOf("text/html", "text/htm", "application/xhtml+xml"))
         })
         importCard.addView(singleBox)
@@ -153,13 +141,13 @@ class EditorActivity : Activity() {
                 13f
             )
         )
-        partsBox.addView(Ui.importButton(this, "🧩  Pick HTML File • HTML নিন") {
+        partsBox.addView(Ui.importButton(this, "Pick HTML File • HTML নিন", R.drawable.ic_code) {
             pickFile(REQ_PART_HTML, "text/html", arrayOf("text/html", "text/htm", "application/xhtml+xml"))
         })
-        partsBox.addView(Ui.importButton(this, "🎨  Pick CSS File • CSS নিন") {
+        partsBox.addView(Ui.importButton(this, "Pick CSS File • CSS নিন", R.drawable.ic_file) {
             pickFile(REQ_PART_CSS, "text/css", arrayOf("text/css"))
         })
-        partsBox.addView(Ui.importButton(this, "⚡  Pick JavaScript File • JS নিন") {
+        partsBox.addView(Ui.importButton(this, "Pick JavaScript File • JS নিন", R.drawable.ic_code) {
             pickFile(REQ_PART_JS, "text/javascript", arrayOf("text/javascript", "application/javascript"))
         })
         importCard.addView(partsBox)
@@ -175,7 +163,7 @@ class EditorActivity : Activity() {
                 13f
             )
         )
-        zipBox.addView(Ui.importButton(this, "🗜️  Pick Project ZIP • ZIP ফাইল নিন") {
+        zipBox.addView(Ui.importButton(this, "Pick Project ZIP • ZIP ফাইল নিন", R.drawable.ic_zip) {
             pickFile(REQ_ZIP, "application/zip", arrayOf("application/zip", "application/x-zip-compressed"))
         })
         importCard.addView(zipBox)
@@ -192,7 +180,7 @@ class EditorActivity : Activity() {
 
         // ---- Code card: first choose HOW the code is added (V1.2) ----
         val codeCard = Ui.card(this, 16)
-        codeCard.addView(Ui.cardTitle(this, "🧩  Code"))
+        codeCard.addView(Ui.sectionHeader(this, R.drawable.ic_code, "Code"))
         codeCard.addView(Ui.subtitle(this, "আপনার কোড — দুইভাবে দেওয়া যায়, যেটা সুবিধা সেটা বেছে নিন", 13.5f))
 
         val modeLabel = Ui.label(this, "How will you add the code? • কীভাবে কোড দেবেন?")
@@ -201,7 +189,7 @@ class EditorActivity : Activity() {
 
         // Mode A — paste ONE complete single-file HTML document.
         modeSingleBox = Ui.modeOption(this)
-        modeSingleBox.addView(Ui.optionTitle(this, "📋  Paste Single HTML Code"))
+        modeSingleBox.addView(Ui.optionTitle(this, "Paste Single HTML Code"))
         modeSingleBox.addView(
             Ui.subtitle(
                 this,
@@ -217,7 +205,7 @@ class EditorActivity : Activity() {
 
         // Mode B — separate HTML / CSS / JavaScript tabs.
         modeTabsBox = Ui.modeOption(this)
-        modeTabsBox.addView(Ui.optionTitle(this, "🧩  Separate HTML / CSS / JS"))
+        modeTabsBox.addView(Ui.optionTitle(this, "Separate HTML / CSS / JS"))
         modeTabsBox.addView(
             Ui.subtitle(
                 this,
@@ -236,7 +224,7 @@ class EditorActivity : Activity() {
         singleContainer.orientation = LinearLayout.VERTICAL
         val singleHelp = Ui.subtitle(
             this,
-            "👇 নিচের বড় ঘরে পুরো single-file HTML কোডটা পেস্ট করুন — তারপর Preview বা BUILD APK চাপুন, ব্যাস।\n" +
+            "নিচের বড় ঘরে পুরো single-file HTML কোডটা পেস্ট করুন — তারপর Preview বা BUILD APK চাপুন, ব্যাস।\n" +
                 "Paste the whole file below, then tap Preview or BUILD APK — that's all.",
             13.5f
         )
@@ -300,21 +288,21 @@ class EditorActivity : Activity() {
 
         // ---- Actions card ----
         val actionsCard = Ui.card(this, 16)
-        actionsCard.addView(Ui.cardTitle(this, "🚀  Actions"))
+        actionsCard.addView(Ui.sectionHeader(this, R.drawable.ic_build, "Actions"))
         actionsCard.addView(Ui.subtitle(this, "সেভ করুন, দেখুন, তারপর বিল্ড করুন", 13.5f))
-        actionsCard.addView(Ui.secondaryButton(this, "💾  Save Project • সেভ করুন") {
+        actionsCard.addView(Ui.secondaryButton(this, "Save Project • সেভ করুন", R.drawable.ic_save) {
             collectIntoProject()
             ProjectStore.save(this, project)
-            Toast.makeText(this, "Saved ✓", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
         })
-        actionsCard.addView(Ui.secondaryButton(this, "👁️  Live Preview • লাইভ দেখুন") {
+        actionsCard.addView(Ui.ghostButton(this, "Live Preview • লাইভ দেখুন", R.drawable.ic_eye) {
             collectIntoProject()
             ProjectStore.save(this, project)
             val doc = effectiveDoc()
             File(cacheDir, "preview.html").writeText(doc)
             startActivity(Intent(this, PreviewActivity::class.java))
         })
-        actionsCard.addView(Ui.button(this, "🚀  BUILD APK • অ্যাপ বানান") {
+        actionsCard.addView(Ui.button(this, "BUILD APK • অ্যাপ বানান", R.drawable.ic_build) {
             collectIntoProject()
             ProjectStore.save(this, project)
             buildApk()
@@ -344,9 +332,9 @@ class EditorActivity : Activity() {
             id = ProjectStore.newId(),
             name = "Untitled Project",
             appName = "My App",
-            html = "<h1>Hello! 👋</h1>\n<p>Edit this HTML, or paste your own code.</p>\n<button onclick=\"greet()\">Tap me</button>",
-            css = "body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #0b1e3a; color: #fff; }\nbutton { font-size: 20px; padding: 12px 28px; border: none; border-radius: 10px; background: #29b6f6; color: #06283d; }",
-            js = "function greet() { alert('It works! 🎉'); }",
+            html = "<h1>Hello!</h1>\n<p>Edit this HTML, or paste your own code.</p>\n<button onclick=\"greet()\">Tap me</button>",
+            css = "body { font-family: sans-serif; text-align: center; padding: 40px 20px; background: #123524; color: #fff; }\nbutton { font-size: 20px; padding: 12px 28px; border: none; border-radius: 10px; background: #1E8E4F; color: #ffffff; }",
+            js = "function greet() { alert('It works!'); }",
             fullscreen = false,
             updatedAt = 0L
         )
@@ -381,8 +369,8 @@ class EditorActivity : Activity() {
         tabsContainer.visibility = if (pasteMode) View.GONE else View.VISIBLE
         Ui.styleModeOption(this, modeSingleBox, selected = pasteMode)
         Ui.styleModeOption(this, modeTabsBox, selected = !pasteMode)
-        modeSingleMark.text = if (pasteMode) "✓ Selected • এটাই সিলেক্ট হয়েছে" else ""
-        modeTabsMark.text = if (!pasteMode) "✓ Selected • এটাই সিলেক্ট হয়েছে" else ""
+        Ui.setModeMark(this, modeSingleMark, pasteMode, "Selected • এটাই সিলেক্ট হয়েছে")
+        Ui.setModeMark(this, modeTabsMark, !pasteMode, "Selected • এটাই সিলেক্ট হয়েছে")
     }
 
     /** The exact document Preview and Build use — identical for both modes. */
@@ -446,31 +434,31 @@ class EditorActivity : Activity() {
                     // separate tabs are cleared to avoid double-applying styles.
                     cssInput.setText("")
                     jsInput.setText("")
-                    finishImport("✅ Single HTML loaded: $name — it is open in “Paste Single HTML Code” mode, ready to Build.\nএকটাই HTML ফাইল লোড হয়েছে — “Paste Single HTML Code” মোডে খোলা আছে, এখন Build করা যাবে।")
+                    finishImport("Single HTML loaded: $name — it is open in “Paste Single HTML Code” mode, ready to Build.\nএকটাই HTML ফাইল লোড হয়েছে — “Paste Single HTML Code” মোডে খোলা আছে, এখন Build করা যাবে।")
                 }
                 REQ_PART_HTML -> {
                     setMode(single = false)
                     htmlInput.setText(FileImporter.readText(this, uri))
                     showTab(0)
-                    finishImport("✅ HTML loaded: ${FileImporter.displayName(this, uri)} → HTML tab\nHTML ফাইল HTML ট্যাবে বসেছে।")
+                    finishImport("HTML loaded: ${FileImporter.displayName(this, uri)} — HTML tab\nHTML ফাইল HTML ট্যাবে বসেছে।")
                 }
                 REQ_PART_CSS -> {
                     setMode(single = false)
                     cssInput.setText(FileImporter.readText(this, uri))
                     showTab(1)
-                    finishImport("✅ CSS loaded: ${FileImporter.displayName(this, uri)} → CSS tab\nCSS ফাইল CSS ট্যাবে বসেছে।")
+                    finishImport("CSS loaded: ${FileImporter.displayName(this, uri)} — CSS tab\nCSS ফাইল CSS ট্যাবে বসেছে।")
                 }
                 REQ_PART_JS -> {
                     setMode(single = false)
                     jsInput.setText(FileImporter.readText(this, uri))
                     showTab(2)
-                    finishImport("✅ JavaScript loaded: ${FileImporter.displayName(this, uri)} → JavaScript tab\nJS ফাইল JavaScript ট্যাবে বসেছে।")
+                    finishImport("JavaScript loaded: ${FileImporter.displayName(this, uri)} — JavaScript tab\nJS ফাইল JavaScript ট্যাবে বসেছে।")
                 }
                 REQ_ZIP -> {
                     val bytes = FileImporter.readBytes(this, uri)
                     val result = ZipImporter.extract(ByteArrayInputStream(bytes))
                     if (!result.foundAnything) {
-                        finishImport("⚠️ No .html, .css or .js file found inside that ZIP.\nZIP-এর ভিতরে কোনো HTML/CSS/JS ফাইল পাওয়া যায়নি।")
+                        finishImport("No .html, .css or .js file found inside that ZIP.\nZIP-এর ভিতরে কোনো HTML/CSS/JS ফাইল পাওয়া যায়নি।")
                         return
                     }
                     setMode(single = false)
@@ -478,11 +466,11 @@ class EditorActivity : Activity() {
                     if (result.css != null) cssInput.setText(result.css)
                     if (result.js != null) jsInput.setText(result.js)
                     showTab(0)
-                    finishImport("✅ ZIP imported: ${result.summary()}\nZIP থেকে ফাইলগুলো ট্যাবে বসে গেছে।")
+                    finishImport("ZIP imported: ${result.summary()}\nZIP থেকে ফাইলগুলো ট্যাবে বসে গেছে।")
                 }
             }
         } catch (e: Exception) {
-            finishImport("⚠️ Import failed: ${e.message}\nইমপোর্ট ব্যর্থ হয়েছে — আবার চেষ্টা করুন।")
+            finishImport("Import failed: ${e.message}\nইমপোর্ট ব্যর্থ হয়েছে — আবার চেষ্টা করুন।")
         }
     }
 
@@ -491,7 +479,7 @@ class EditorActivity : Activity() {
         collectIntoProject()
         ProjectStore.save(this, project)
         importStatus.text = message
-        Toast.makeText(this, "Import done ✓", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Import done", Toast.LENGTH_SHORT).show()
     }
 
     private fun collectIntoProject() {
@@ -511,7 +499,7 @@ class EditorActivity : Activity() {
     private fun buildApk() {
         // Branded build-progress card (replaces the old system ProgressDialog).
         val card = Ui.card(this)
-        card.addView(Ui.title(this, "🚀  Building your APK…", 21f))
+        card.addView(Ui.sectionHeader(this, R.drawable.ic_build, "Building your APK…"))
         card.addView(Ui.subtitle(this, "অ্যাপ তৈরি হচ্ছে — কয়েক সেকেন্ড অপেক্ষা করুন", 13.5f))
         val progressBar = android.widget.ProgressBar(this)
         progressBar.isIndeterminate = true
@@ -557,7 +545,7 @@ class EditorActivity : Activity() {
     /** Build failure as a clean card dialog, same visual language as the result card. */
     private fun showBuildError(message: String) {
         val card = Ui.card(this)
-        card.addView(Ui.title(this, "⚠️  Build failed", 21f))
+        card.addView(Ui.sectionHeader(this, R.drawable.ic_warning, "Build failed"))
         val msg = Ui.subtitle(this, "$message\n\nবিল্ড ব্যর্থ হয়েছে — কোডটা চেক করে আবার চেষ্টা করুন।")
         val msgLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -567,52 +555,80 @@ class EditorActivity : Activity() {
         msg.layoutParams = msgLp
         card.addView(msg)
         val dialog = AlertDialog.Builder(this).setView(card).create()
-        card.addView(Ui.ghostButton(this, "Close") { dialog.dismiss() })
+        card.addView(Ui.ghostButton(this, "Close", R.drawable.ic_close) { dialog.dismiss() })
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.show()
     }
 
+    /**
+     * Build-result dialog styled after the benchmark's "Build successful!"
+     * page: centred logo tile with a green check badge on its corner, app
+     * name bold centred, file name + size small grey centred, then Install
+     * (solid green), Share (light mint) and Close (outline).
+     */
     private fun showBuildResult(result: ApkBuilder.BuildResult) {
         val savedNote = if (result.downloadsUri != null) {
             "Saved to Downloads/APKBuilder/${result.file.name}"
         } else {
             "Saved inside the app (Downloads copy failed)."
         }
+        val sizeKb = result.file.length() / 1024.0
+        val sizeText = if (sizeKb >= 1024) {
+            String.format(java.util.Locale.US, "%.1f MB", sizeKb / 1024.0)
+        } else {
+            String.format(java.util.Locale.US, "%.0f KB", sizeKb)
+        }
 
-        // Clean build-result card shown inside the dialog.
         val card = Ui.card(this)
-        card.addView(Ui.title(this, "✅ APK Ready!", 24f))
-        val fileName = TextView(this)
-        fileName.text = result.file.name
-        fileName.setTextColor(Ui.ACCENT)
-        fileName.textSize = 17f
-        fileName.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        val fileLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
+
+        // Centred logo tile with a green circle check badge overlapping the corner.
+        val tileWrap = android.widget.FrameLayout(this)
+        val tileLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        fileLp.topMargin = Ui.dp(this, 8)
-        fileName.layoutParams = fileLp
-        card.addView(fileName)
-        val note = Ui.subtitle(this, "$savedNote\n\nএবার Install চাপুন, অথবা Share করে পাঠিয়ে দিন।")
-        val noteLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        noteLp.topMargin = Ui.dp(this, 6)
-        note.layoutParams = noteLp
-        card.addView(note)
+        tileLp.gravity = android.view.Gravity.CENTER_HORIZONTAL
+        tileWrap.layoutParams = tileLp
+        tileWrap.addView(Ui.logoImage(this, 88))
+        val badge = LinearLayout(this)
+        badge.gravity = android.view.Gravity.CENTER
+        badge.background = Ui.circle(Ui.ACCENT)
+        badge.elevation = Ui.dp(this, 5).toFloat()
+        val badgeSize = Ui.dp(this, 30)
+        val badgeLp = android.widget.FrameLayout.LayoutParams(badgeSize, badgeSize)
+        badgeLp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
+        badge.layoutParams = badgeLp
+        badge.addView(Ui.icon(this, R.drawable.ic_check, android.graphics.Color.WHITE, 17))
+        tileWrap.addView(badge)
+        card.addView(tileWrap)
+
+        fun centred(view: TextView, topMargin: Int) {
+            view.gravity = android.view.Gravity.CENTER
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = Ui.dp(this, topMargin)
+            view.layoutParams = lp
+            card.addView(view)
+        }
+
+        centred(Ui.title(this, "Build successful!", 23f), 14)
+        val appNameView = Ui.title(this, project.appName, 18f)
+        centred(appNameView, 4)
+        centred(Ui.subtitle(this, "${result.file.name}  •  $sizeText", 13.5f), 6)
+        centred(Ui.subtitle(this, "$savedNote\nএবার Install চাপুন, অথবা Share করে পাঠিয়ে দিন।", 13f), 6)
 
         val dialog = AlertDialog.Builder(this).setView(card).create()
-        card.addView(Ui.button(this, "📲  Install") {
+        card.addView(Ui.button(this, "Install", R.drawable.ic_download) {
             dialog.dismiss()
             installApk(result.file)
         })
-        card.addView(Ui.secondaryButton(this, "📤  Share") {
+        card.addView(Ui.secondaryButton(this, "Share", R.drawable.ic_share) {
             dialog.dismiss()
             shareApk(result.file)
         })
-        card.addView(Ui.ghostButton(this, "Close") {
+        card.addView(Ui.ghostButton(this, "Close", R.drawable.ic_close) {
             dialog.dismiss()
         })
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)

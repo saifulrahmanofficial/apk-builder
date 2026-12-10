@@ -5,9 +5,13 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
 
@@ -19,110 +23,206 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Ui.lightStatusBar(this)
 
-        val root = Ui.root(this)
+        // Outer frame so the pill bottom bar can float over the content.
+        val outer = FrameLayout(this)
+        outer.setBackgroundColor(Ui.BG)
 
-        // ---- Hero header: logo, brand title, steps, trust line ----
-        val hero = Ui.heroCard(this)
-        hero.addView(Ui.logoImage(this, 84))
-        val heroTitle = Ui.title(this, "APK Builder", 30f)
-        val titleLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        val pad = Ui.dp(this, 18)
+        root.setPadding(pad, pad, pad, 0)
+        outer.addView(
+            root,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
         )
-        titleLp.topMargin = Ui.dp(this, 12)
-        heroTitle.layoutParams = titleLp
-        hero.addView(heroTitle)
-        val heroSub = Ui.subtitle(
+
+        // ---- Clean header: "My Projects" + one small helper line ----
+        root.addView(Ui.title(this, "My Projects", 28f))
+        val sub = Ui.subtitle(
             this,
-            "Single HTML ফাইলের পুরো কোড paste করুন, আলাদা HTML / CSS / JavaScript লিখুন — অথবা ফাইল / প্রজেক্ট ZIP ইমপোর্ট করুন\nTurn your code into a real Android app — right on this phone."
+            "আপনার সব অ্যাপ প্রজেক্ট — Turn your code into a real Android app, right on this phone.",
+            13.5f
         )
         val subLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        subLp.topMargin = Ui.dp(this, 6)
-        heroSub.layoutParams = subLp
-        hero.addView(heroSub)
+        subLp.topMargin = Ui.dp(this, 4)
+        sub.layoutParams = subLp
+        root.addView(sub)
 
-        // How-it-works steps as pills.
-        val steps = LinearLayout(this)
-        steps.orientation = LinearLayout.HORIZONTAL
-        val stepsLp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        stepsLp.topMargin = Ui.dp(this, 14)
-        steps.layoutParams = stepsLp
-        val stepTexts = arrayOf("1 · Paste Code", "2 · Preview", "3 · Build APK")
-        for ((i, stepText) in stepTexts.withIndex()) {
-            val chip = Ui.chip(this, stepText)
-            val chipLp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            if (i > 0) chipLp.leftMargin = Ui.dp(this, 8)
-            chip.layoutParams = chipLp
-            steps.addView(chip)
-        }
-        hero.addView(steps)
-
-        val trust = TextView(this)
-        trust.text = "🔒  100% offline  •  No server needed  •  Your code never leaves your phone"
-        trust.setTextColor(Ui.MUTED)
-        trust.textSize = 12.5f
+        // Trust line with a small lock vector icon (no emoji).
+        val trustRow = LinearLayout(this)
+        trustRow.orientation = LinearLayout.HORIZONTAL
+        trustRow.gravity = Gravity.CENTER_VERTICAL
         val trustLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        trustLp.topMargin = Ui.dp(this, 12)
-        trust.layoutParams = trustLp
-        hero.addView(trust)
-        root.addView(hero)
+        trustLp.topMargin = Ui.dp(this, 10)
+        trustRow.layoutParams = trustLp
+        trustRow.addView(Ui.icon(this, R.drawable.ic_lock, Ui.ACCENT, 15))
+        val trust = TextView(this)
+        trust.text = "100% offline  •  No server needed  •  Your code never leaves your phone"
+        trust.setTextColor(Ui.MUTED)
+        trust.textSize = 12.5f
+        val trustTextLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        trustTextLp.leftMargin = Ui.dp(this, 6)
+        trust.layoutParams = trustTextLp
+        trustRow.addView(trust)
+        root.addView(trustRow)
 
-        root.addView(Ui.button(this, "＋  New Project  •  নতুন প্রজেক্ট") {
-            val intent = Intent(this, EditorActivity::class.java)
-            startActivity(intent)
+        // ---- ONE solid-green primary action ----
+        root.addView(Ui.button(this, "Create Project  •  নতুন প্রজেক্ট", R.drawable.ic_plus) {
+            startActivity(Intent(this, EditorActivity::class.java))
         })
 
-        // ---- Section heading ----
-        val section = Ui.label(this, "MY PROJECTS  •  আমার প্রজেক্ট")
-        section.setPadding(0, Ui.dp(this, 18), 0, Ui.dp(this, 2))
-        root.addView(section)
-
-        // ---- Scrollable project cards ----
+        // ---- Scrollable project cards (bottom padding clears the floating nav) ----
         val scroll = ScrollView(this)
         val scrollLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         )
-        scrollLp.topMargin = Ui.dp(this, 8)
+        scrollLp.topMargin = Ui.dp(this, 10)
         scroll.layoutParams = scrollLp
         listContainer = LinearLayout(this)
         listContainer.orientation = LinearLayout.VERTICAL
+        listContainer.setPadding(0, 0, 0, Ui.dp(this, 108))
         scroll.addView(listContainer)
         root.addView(scroll)
 
-        // Empty state lives inside the scroll area as a soft card.
+        // Empty state: soft white card with a folder vector icon.
         emptyCard = Ui.card(this, 4)
-        val emptyIcon = TextView(this)
-        emptyIcon.text = "📂"
-        emptyIcon.textSize = 34f
-        emptyIcon.gravity = Gravity.CENTER
-        emptyCard.addView(emptyIcon)
+        val emptyIconWrap = LinearLayout(this)
+        emptyIconWrap.gravity = Gravity.CENTER
+        emptyIconWrap.addView(Ui.icon(this, R.drawable.ic_folder, Ui.FAINT, 44))
+        emptyCard.addView(emptyIconWrap)
         val emptyText = Ui.subtitle(
             this,
-            "No projects yet. Tap “New Project” to create your first app.\nএখনো কোনো প্রজেক্ট নেই — New Project চাপুন।",
-            16f
+            "No projects yet. Tap “Create Project” to create your first app.\nএখনো কোনো প্রজেক্ট নেই — Create Project চাপুন।",
+            15f
         )
         emptyText.gravity = Gravity.CENTER
         val emptyLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        emptyLp.topMargin = Ui.dp(this, 8)
+        emptyLp.topMargin = Ui.dp(this, 10)
         emptyText.layoutParams = emptyLp
         emptyCard.addView(emptyText)
 
-        setContentView(root)
+        // ---- Floating pill bottom navigation ----
+        outer.addView(buildBottomNav())
+        setContentView(outer)
+    }
+
+    /** White rounded-full floating bar: Projects (selected) / New Project / About. */
+    private fun buildBottomNav(): FrameLayout {
+        val wrap = FrameLayout(this)
+        wrap.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        val nav = LinearLayout(this)
+        nav.orientation = LinearLayout.HORIZONTAL
+        nav.background = Ui.rounded(Ui.SURFACE, 999, Ui.BORDER)
+        nav.elevation = Ui.dp(this, 10).toFloat()
+        val navPad = Ui.dp(this, 8)
+        nav.setPadding(navPad, navPad, navPad, navPad)
+        val navLp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        )
+        navLp.gravity = Gravity.BOTTOM
+        val m = Ui.dp(this, 16)
+        navLp.setMargins(m, 0, m, m)
+        wrap.addView(nav, navLp)
+
+        nav.addView(navItem(R.drawable.ic_home, "Projects", selected = true) {
+            // Already on the projects screen — refresh the list.
+            refresh()
+        })
+        nav.addView(navItem(R.drawable.ic_plus, "New Project", selected = false) {
+            startActivity(Intent(this, EditorActivity::class.java))
+        })
+        nav.addView(navItem(R.drawable.ic_info, "About", selected = false) {
+            showAboutDialog()
+        })
+        return wrap
+    }
+
+    private fun navItem(iconRes: Int, labelText: String, selected: Boolean, onClick: () -> Unit): LinearLayout {
+        val item = LinearLayout(this)
+        item.orientation = LinearLayout.VERTICAL
+        item.gravity = Gravity.CENTER
+        item.isClickable = true
+        item.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        item.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4))
+        val iconWrap = LinearLayout(this)
+        iconWrap.gravity = Gravity.CENTER
+        if (selected) iconWrap.background = Ui.rounded(Ui.ACCENT_TINT, 999)
+        val iwLp = LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 30))
+        iconWrap.layoutParams = iwLp
+        iconWrap.addView(Ui.icon(this, iconRes, if (selected) Ui.ACCENT_DEEP else Ui.MUTED, 21))
+        item.addView(iconWrap)
+        val label = TextView(this)
+        label.text = labelText
+        label.textSize = 12f
+        label.setTextColor(if (selected) Ui.ACCENT_DEEP else Ui.MUTED)
+        if (selected) label.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        val labelLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        labelLp.topMargin = Ui.dp(this, 3)
+        label.layoutParams = labelLp
+        item.addView(label)
+        item.setOnClickListener { onClick() }
+        return item
+    }
+
+    private fun showAboutDialog() {
+        val card = Ui.card(this)
+        val logoWrap = LinearLayout(this)
+        logoWrap.gravity = Gravity.CENTER
+        logoWrap.addView(Ui.logoImage(this, 72))
+        card.addView(logoWrap)
+        val name = Ui.title(this, "APK Builder", 22f)
+        name.gravity = Gravity.CENTER
+        val nameLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        nameLp.topMargin = Ui.dp(this, 10)
+        name.layoutParams = nameLp
+        card.addView(name)
+        val info = Ui.subtitle(
+            this,
+            "Version 1.3\n\n" +
+                "Paste or import HTML, CSS and JavaScript — or a whole project ZIP — " +
+                "preview it live, and build a real signed Android APK on this phone. " +
+                "No computer, no server, 100% offline.\n\n" +
+                "HTML, CSS, JavaScript পেস্ট বা ইমপোর্ট করুন, লাইভ প্রিভিউ দেখুন, " +
+                "আর ফোনেই আসল signed Android APK বানান — কম্পিউটার বা সার্ভার ছাড়াই, সম্পূর্ণ অফলাইনে।",
+            14f
+        )
+        info.gravity = Gravity.CENTER
+        val infoLp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        infoLp.topMargin = Ui.dp(this, 8)
+        info.layoutParams = infoLp
+        card.addView(info)
+        val dialog = AlertDialog.Builder(this).setView(card).create()
+        card.addView(Ui.ghostButton(this, "Close", R.drawable.ic_close) { dialog.dismiss() })
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
     }
 
     override fun onResume() {
@@ -142,19 +242,19 @@ class MainActivity : Activity() {
         }
     }
 
-    /** One strong project card: icon tile + name/app name + open hint. */
+    /** One clean project card: colourful icon tile + bold name + small grey date/app line. */
     private fun projectCard(project: Project, topMargin: Int): LinearLayout {
         val card = Ui.card(this, topMargin)
         card.orientation = LinearLayout.HORIZONTAL
         card.gravity = Gravity.CENTER_VERTICAL
 
-        val tile = TextView(this)
-        tile.text = "📱"
-        tile.textSize = 24f
+        // Colourful square tile with a white code glyph (benchmark list style).
+        val tile = LinearLayout(this)
         tile.gravity = Gravity.CENTER
-        tile.background = Ui.rounded(Ui.SURFACE_HIGH, 14, Ui.BORDER)
+        tile.background = Ui.rounded(Ui.tileColor(project.id + project.name), 16)
         val tileSize = Ui.dp(this, 54)
         tile.layoutParams = LinearLayout.LayoutParams(tileSize, tileSize)
+        tile.addView(Ui.icon(this, R.drawable.ic_code, android.graphics.Color.WHITE, 28))
         card.addView(tile)
 
         val texts = LinearLayout(this)
@@ -166,35 +266,30 @@ class MainActivity : Activity() {
         val name = TextView(this)
         name.text = project.name
         name.setTextColor(Ui.TEXT)
-        name.textSize = 19f
+        name.textSize = 18f
         name.typeface = android.graphics.Typeface.DEFAULT_BOLD
         texts.addView(name)
 
-        val appLine = TextView(this)
-        appLine.text = "App: ${project.appName}"
-        appLine.setTextColor(Ui.MUTED)
-        appLine.textSize = 14.5f
-        texts.addView(appLine)
-
-        val hint = TextView(this)
-        hint.text = "Tap to open  •  Long-press to delete"
-        hint.setTextColor(Ui.FAINT)
-        hint.textSize = 12.5f
-        val hintLp = LinearLayout.LayoutParams(
+        val dateText = if (project.updatedAt > 0) {
+            SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date(project.updatedAt))
+        } else {
+            ""
+        }
+        val meta = TextView(this)
+        meta.text = listOf(dateText, "App: ${project.appName}")
+            .filter { it.isNotBlank() }.joinToString("  •  ")
+        meta.setTextColor(Ui.MUTED)
+        meta.textSize = 13.5f
+        val metaLp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        hintLp.topMargin = Ui.dp(this, 3)
-        hint.layoutParams = hintLp
-        texts.addView(hint)
+        metaLp.topMargin = Ui.dp(this, 3)
+        meta.layoutParams = metaLp
+        texts.addView(meta)
         card.addView(texts)
 
-        val chevron = TextView(this)
-        chevron.text = "›"
-        chevron.setTextColor(Ui.ACCENT)
-        chevron.textSize = 30f
-        chevron.gravity = Gravity.CENTER
-        card.addView(chevron)
+        card.addView(Ui.icon(this, R.drawable.ic_chevron_right, Ui.FAINT, 26))
 
         card.setOnClickListener {
             val intent = Intent(this, EditorActivity::class.java)
@@ -212,7 +307,7 @@ class MainActivity : Activity() {
     /** Delete confirmation as a clean card dialog, consistent with the rest of the app. */
     private fun showDeleteDialog(project: Project) {
         val card = Ui.card(this)
-        card.addView(Ui.title(this, "🗑️  Delete project?", 21f))
+        card.addView(Ui.sectionHeader(this, R.drawable.ic_delete, "Delete project?"))
         val msg = Ui.subtitle(
             this,
             "“${project.name}” will be permanently deleted.\nপ্রজেক্টটা স্থায়ীভাবে মুছে যাবে।"
@@ -221,17 +316,17 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        msgLp.topMargin = Ui.dp(this, 6)
+        msgLp.topMargin = Ui.dp(this, 8)
         msg.layoutParams = msgLp
         card.addView(msg)
 
         val dialog = AlertDialog.Builder(this).setView(card).create()
-        card.addView(Ui.dangerButton(this, "Delete") {
+        card.addView(Ui.dangerButton(this, "Delete", R.drawable.ic_delete) {
             dialog.dismiss()
             ProjectStore.delete(this, project.id)
             refresh()
         })
-        card.addView(Ui.ghostButton(this, "Cancel") {
+        card.addView(Ui.ghostButton(this, "Cancel", R.drawable.ic_close) {
             dialog.dismiss()
         })
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)

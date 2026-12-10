@@ -5,39 +5,59 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 
 /**
  * Shared design system for the builder UI (programmatic, no XML layouts).
  *
- * V1.2 — professional LIGHT theme, modelled on the design language of top-tier
- * apps (Google / Material-style light surfaces): a clean light-grey page, white
- * cards with a soft border and gentle shadow, dark slate text, one confident
- * blue accent, a clear type scale and a consistent 16–20dp spacing rhythm.
- * No gradients, no dark surfaces — everything is laid out specifically and
- * neatly on white, so the app reads as trustworthy at first sight.
+ * V1.3 — design language modelled on the benchmark "HTML to APK Builder"
+ * (Play Store): a very light mint page, pure-white cards with large 24dp
+ * corners and a soft green-grey border, ONE primary colour (deep trustworthy
+ * green), light-mint secondary buttons, near-black bold headings with small
+ * grey helper text, and clean single-colour VECTOR icons everywhere.
+ * No emojis in any UI string, no gradients on cards, no dark surfaces.
  */
 object Ui {
-    // Palette — light surfaces, dark slate text, one trustworthy blue accent.
-    val BG = Color.parseColor("#F5F6F8")          // page background (light grey)
-    val SURFACE = Color.parseColor("#FFFFFF")     // cards
-    val SURFACE_HIGH = Color.parseColor("#EDF1F6") // tiles, chips (soft blue-grey)
-    val INSET = Color.parseColor("#F8F9FA")       // input fills, inset sub-cards
-    val BORDER = Color.parseColor("#D9DEE6")      // hairline borders
-    val ACCENT = Color.parseColor("#1A73E8")      // primary blue (Google-style)
-    val ACCENT_DEEP = Color.parseColor("#1557B0") // darker blue (text on tints)
-    val ACCENT_TINT = Color.parseColor("#E8F0FE") // light blue tint fills
-    val ACCENT_TEXT = Color.parseColor("#FFFFFF") // text on the accent
-    val TEXT = Color.parseColor("#212B36")        // dark slate
-    val MUTED = Color.parseColor("#5B6B7F")       // secondary slate
-    val FAINT = Color.parseColor("#8A97A8")       // hints, placeholders
+    // Palette — light mint surfaces, near-black text, one deep green primary.
+    val BG = Color.parseColor("#F3F8F4")           // page background (very light mint)
+    val SURFACE = Color.parseColor("#FFFFFF")      // cards
+    val SURFACE_HIGH = Color.parseColor("#EAF4EC") // tiles, chips (soft mint-grey)
+    val INSET = Color.parseColor("#F7FAF7")        // input fills, inset sub-cards
+    val BORDER = Color.parseColor("#E1ECE3")       // soft green-grey hairline
+    val ACCENT = Color.parseColor("#1E8E4F")       // primary deep green
+    val ACCENT_DEEP = Color.parseColor("#146C3C")  // dark green (text on tints)
+    val ACCENT_TINT = Color.parseColor("#DFF3E6")  // light mint fill (secondary buttons, selected states)
+    val ACCENT_TEXT = Color.parseColor("#FFFFFF")  // text on the accent
+    val TEXT = Color.parseColor("#1C2A21")         // near-black green-tinted
+    val MUTED = Color.parseColor("#5F7166")        // secondary grey-green
+    val FAINT = Color.parseColor("#93A69A")        // hints, placeholders
+    val DANGER = Color.parseColor("#C62828")       // destructive actions only
 
-    const val CARD_RADIUS = 20
+    /** Colourful project-tile palette (benchmark list style) — tiles only. */
+    val TILE_COLORS = intArrayOf(
+        Color.parseColor("#6C4BD8"), // purple
+        Color.parseColor("#1F9E8E"), // teal
+        Color.parseColor("#1E8E4F"), // green
+        Color.parseColor("#E8710A"), // orange
+        Color.parseColor("#2470C9")  // blue
+    )
+
+    fun tileColor(seed: String): Int {
+        var h = 0
+        for (c in seed) h = (h * 31 + c.code) and 0x7fffffff
+        return TILE_COLORS[h % TILE_COLORS.size]
+    }
+
+    const val CARD_RADIUS = 24
     const val CONTROL_RADIUS = 16
 
     // ---------- backgrounds ----------
@@ -51,21 +71,91 @@ object Ui {
         return d
     }
 
-    /** Primary-button fill: a subtle, confident blue (near-solid, professional). */
-    fun accentGradient(radiusDp: Int): GradientDrawable {
-        val d = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(ACCENT, Color.parseColor("#1765CC"))
-        )
-        d.shape = GradientDrawable.RECTANGLE
-        d.cornerRadius = radiusDp.toFloat() * densityScale
+    fun circle(color: Int): GradientDrawable {
+        val d = GradientDrawable()
+        d.shape = GradientDrawable.OVAL
+        d.setColor(color)
         return d
     }
+
+    /** Primary-button fill: one solid confident green (no gradient). */
+    fun accentFill(radiusDp: Int): GradientDrawable = rounded(ACCENT, radiusDp)
 
     private var densityScale = 2f
 
     private fun noteDensity(activity: Activity) {
         densityScale = activity.resources.displayMetrics.density
+    }
+
+    // ---------- icons (vector drawables, tinted to the palette) ----------
+
+    /** A tinted copy of a vector drawable, sized for use as a compound drawable. */
+    fun iconDrawable(activity: Activity, resId: Int, color: Int, sizeDp: Int = 20): Drawable? {
+        val d = ContextCompat.getDrawable(activity, resId)?.mutate() ?: return null
+        d.setTint(color)
+        val s = dp(activity, sizeDp)
+        d.setBounds(0, 0, s, s)
+        return d
+    }
+
+    /** A standalone tinted vector icon view. */
+    fun icon(activity: Activity, resId: Int, color: Int, sizeDp: Int = 24): ImageView {
+        noteDensity(activity)
+        val iv = ImageView(activity)
+        val d = ContextCompat.getDrawable(activity, resId)?.mutate()
+        d?.setTint(color)
+        iv.setImageDrawable(d)
+        val s = dp(activity, sizeDp)
+        iv.layoutParams = LinearLayout.LayoutParams(s, s)
+        return iv
+    }
+
+    /** Section heading row: small green vector icon + bold section title. */
+    fun sectionHeader(activity: Activity, iconRes: Int, text: String): LinearLayout {
+        noteDensity(activity)
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.addView(icon(activity, iconRes, ACCENT, 22))
+        val tv = title(activity, text, 19f)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.leftMargin = dp(activity, 10)
+        tv.layoutParams = lp
+        row.addView(tv)
+        return row
+    }
+
+    /** Top bar: circular white back button + bold title (+ optional small subtitle). */
+    fun topBar(activity: Activity, titleText: String, subtitleText: String?, onBack: () -> Unit): LinearLayout {
+        noteDensity(activity)
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        val back = ImageView(activity)
+        val bd = ContextCompat.getDrawable(activity, R.drawable.ic_arrow_back)?.mutate()
+        bd?.setTint(TEXT)
+        back.setImageDrawable(bd)
+        back.background = circle(SURFACE)
+        back.elevation = dp(activity, 2).toFloat()
+        val bs = dp(activity, 44)
+        back.layoutParams = LinearLayout.LayoutParams(bs, bs)
+        val pad = dp(activity, 11)
+        back.setPadding(pad, pad, pad, pad)
+        back.isClickable = true
+        back.setOnClickListener { onBack() }
+        row.addView(back)
+        val texts = LinearLayout(activity)
+        texts.orientation = LinearLayout.VERTICAL
+        val tlp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        tlp.leftMargin = dp(activity, 14)
+        texts.layoutParams = tlp
+        texts.addView(title(activity, titleText, 23f))
+        if (subtitleText != null) texts.addView(subtitle(activity, subtitleText, 13f))
+        row.addView(texts)
+        return row
     }
 
     // ---------- containers ----------
@@ -80,29 +170,8 @@ object Ui {
         return layout
     }
 
-    /** Clean white card: white fill, soft border, gentle shadow, 20dp corners. */
+    /** Clean white card: white fill, soft border, gentle shadow, 24dp corners. */
     fun card(activity: Activity, topMarginDp: Int = 0): LinearLayout {
-        noteDensity(activity)
-        val card = LinearLayout(activity)
-        card.orientation = LinearLayout.VERTICAL
-        card.background = rounded(SURFACE, CARD_RADIUS, BORDER)
-        card.elevation = dp(activity, 3).toFloat()
-        val pad = dp(activity, 18)
-        card.setPadding(pad, pad, pad, pad)
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        )
-        if (topMarginDp > 0) lp.topMargin = dp(activity, topMarginDp)
-        card.layoutParams = lp
-        return card
-    }
-
-    /**
-     * Screen header card — same clean white surface as every other card
-     * (V1.2: no dark gradient hero; the header is white like the rest of the page).
-     */
-    fun heroCard(activity: Activity): LinearLayout {
         noteDensity(activity)
         val card = LinearLayout(activity)
         card.orientation = LinearLayout.VERTICAL
@@ -110,10 +179,12 @@ object Ui {
         card.elevation = dp(activity, 3).toFloat()
         val pad = dp(activity, 20)
         card.setPadding(pad, pad, pad, pad)
-        card.layoutParams = LinearLayout.LayoutParams(
+        val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
+        if (topMarginDp > 0) lp.topMargin = dp(activity, topMarginDp)
+        card.layoutParams = lp
         return card
     }
 
@@ -157,7 +228,16 @@ object Ui {
 
     // ---------- controls ----------
 
-    fun button(activity: Activity, text: String, onClick: (View) -> Unit): Button {
+    private fun applyIcon(b: Button, activity: Activity, iconRes: Int?, color: Int) {
+        if (iconRes != null) {
+            val d = iconDrawable(activity, iconRes, color, 20)
+            b.setCompoundDrawables(d, null, null, null)
+            b.compoundDrawablePadding = dp(activity, 9)
+        }
+    }
+
+    /** The one solid-green primary button style. */
+    fun button(activity: Activity, text: String, iconRes: Int? = null, onClick: (View) -> Unit): Button {
         noteDensity(activity)
         val b = Button(activity)
         b.text = text
@@ -165,8 +245,9 @@ object Ui {
         b.typeface = Typeface.DEFAULT_BOLD
         b.isAllCaps = false
         b.setTextColor(ACCENT_TEXT)
-        b.background = accentGradient(CONTROL_RADIUS)
+        b.background = accentFill(CONTROL_RADIUS)
         b.elevation = dp(activity, 3).toFloat()
+        applyIcon(b, activity, iconRes, ACCENT_TEXT)
         b.setOnClickListener(onClick)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -177,16 +258,17 @@ object Ui {
         return b
     }
 
-    /** Outlined secondary button: white fill, hairline border, blue text. */
-    fun secondaryButton(activity: Activity, text: String, onClick: (View) -> Unit): Button {
+    /** Light-mint secondary button: mint fill, dark-green text. */
+    fun secondaryButton(activity: Activity, text: String, iconRes: Int? = null, onClick: (View) -> Unit): Button {
         noteDensity(activity)
         val b = Button(activity)
         b.text = text
         b.textSize = 16.5f
         b.typeface = Typeface.DEFAULT_BOLD
         b.isAllCaps = false
-        b.setTextColor(ACCENT)
-        b.background = rounded(SURFACE, CONTROL_RADIUS, BORDER)
+        b.setTextColor(ACCENT_DEEP)
+        b.background = rounded(ACCENT_TINT, CONTROL_RADIUS)
+        applyIcon(b, activity, iconRes, ACCENT_DEEP)
         b.setOnClickListener(onClick)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -197,16 +279,17 @@ object Ui {
         return b
     }
 
-    /** Ghost/tertiary button (transparent, blue text) — e.g. dialog Close. */
-    fun ghostButton(activity: Activity, text: String, onClick: (View) -> Unit): Button {
+    /** Outline tertiary button: white fill, soft border, dark-green text. */
+    fun ghostButton(activity: Activity, text: String, iconRes: Int? = null, onClick: (View) -> Unit): Button {
         noteDensity(activity)
         val b = Button(activity)
         b.text = text
         b.textSize = 16f
         b.typeface = Typeface.DEFAULT_BOLD
         b.isAllCaps = false
-        b.setTextColor(ACCENT)
-        b.background = rounded(Color.TRANSPARENT, CONTROL_RADIUS, BORDER)
+        b.setTextColor(ACCENT_DEEP)
+        b.background = rounded(SURFACE, CONTROL_RADIUS, BORDER)
+        applyIcon(b, activity, iconRes, ACCENT_DEEP)
         b.setOnClickListener(onClick)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -223,7 +306,7 @@ object Ui {
         e.hint = hint
         e.setTextColor(TEXT)
         e.setHintTextColor(FAINT)
-        e.background = rounded(INSET, CONTROL_RADIUS, BORDER)
+        e.background = rounded(SURFACE, CONTROL_RADIUS, BORDER)
         e.textSize = 17f
         e.isSingleLine = singleLine
         val padH = dp(activity, 14)
@@ -242,7 +325,7 @@ object Ui {
         e.background = rounded(INSET, CONTROL_RADIUS, BORDER)
         e.typeface = Typeface.MONOSPACE
         e.textSize = 15f
-        e.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        e.gravity = Gravity.TOP or Gravity.START
         e.minLines = 14
         return e
     }
@@ -260,6 +343,7 @@ object Ui {
         return b
     }
 
+    /** Selected tab = solid green pill; unselected = transparent, grey-green text. */
     fun styleTab(activity: Activity, button: Button, selected: Boolean) {
         noteDensity(activity)
         if (selected) {
@@ -275,12 +359,12 @@ object Ui {
         }
     }
 
-    /** Segmented container that holds the editor tabs. */
+    /** Segmented container that holds the editor tabs — light mint track. */
     fun tabBar(activity: Activity): LinearLayout {
         noteDensity(activity)
         val bar = LinearLayout(activity)
         bar.orientation = LinearLayout.HORIZONTAL
-        bar.background = rounded(INSET, CONTROL_RADIUS, BORDER)
+        bar.background = rounded(ACCENT_TINT, CONTROL_RADIUS)
         val pad = dp(activity, 4)
         bar.setPadding(pad, pad, pad, pad)
         val lp = LinearLayout.LayoutParams(
@@ -294,7 +378,7 @@ object Ui {
 
     /**
      * Inset sub-card used inside a card for one grouped option (e.g. one import
-     * method): light inset surface, hairline border, 16dp corners, own padding.
+     * method): light inset surface, soft border, 16dp corners, own padding.
      */
     fun optionCard(activity: Activity): LinearLayout {
         noteDensity(activity)
@@ -344,7 +428,7 @@ object Ui {
         return box
     }
 
-    /** Selected mode = light-blue tint + 2dp accent border; unselected = plain white card. */
+    /** Selected mode = light-mint fill + 2dp green border; unselected = plain white card. */
     fun styleModeOption(activity: Activity, box: LinearLayout, selected: Boolean) {
         noteDensity(activity)
         box.background = if (selected) {
@@ -355,7 +439,7 @@ object Ui {
         box.elevation = dp(activity, if (selected) 2 else 0).toFloat()
     }
 
-    /** "✓ Selected" marker line for a mode card; blank when not selected. */
+    /** "Selected" marker line for a mode card (check vector icon + text); blank when not selected. */
     fun modeMark(activity: Activity): TextView {
         val tv = TextView(activity)
         tv.setTextColor(ACCENT_DEEP)
@@ -370,8 +454,23 @@ object Ui {
         return tv
     }
 
-    /** Large import action button — tall tap target, light-blue tint fill, blue text. */
-    fun importButton(activity: Activity, text: String, onClick: (View) -> Unit): Button {
+    /** Shows/hides the mode "Selected" marker, with a green check vector icon. */
+    fun setModeMark(activity: Activity, tv: TextView, selected: Boolean, text: String) {
+        if (selected) {
+            tv.text = text
+            val d = iconDrawable(activity, R.drawable.ic_check, ACCENT_DEEP, 16)
+            tv.setCompoundDrawables(d, null, null, null)
+            tv.compoundDrawablePadding = dp(activity, 5)
+            tv.visibility = View.VISIBLE
+        } else {
+            tv.text = ""
+            tv.setCompoundDrawables(null, null, null, null)
+            tv.visibility = View.GONE
+        }
+    }
+
+    /** Import action button — light-mint fill, dark-green text, vector icon. */
+    fun importButton(activity: Activity, text: String, iconRes: Int? = null, onClick: (View) -> Unit): Button {
         noteDensity(activity)
         val b = Button(activity)
         b.text = text
@@ -379,7 +478,8 @@ object Ui {
         b.typeface = Typeface.DEFAULT_BOLD
         b.isAllCaps = false
         b.setTextColor(ACCENT_DEEP)
-        b.background = rounded(ACCENT_TINT, CONTROL_RADIUS, ACCENT)
+        b.background = rounded(ACCENT_TINT, CONTROL_RADIUS)
+        applyIcon(b, activity, iconRes, ACCENT_DEEP)
         b.setOnClickListener(onClick)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -390,8 +490,8 @@ object Ui {
         return b
     }
 
-    /** Danger (destructive) button — e.g. Delete confirmations. */
-    fun dangerButton(activity: Activity, text: String, onClick: (View) -> Unit): Button {
+    /** Danger (destructive) button — e.g. Delete confirmations. Red is reserved for this only. */
+    fun dangerButton(activity: Activity, text: String, iconRes: Int? = null, onClick: (View) -> Unit): Button {
         noteDensity(activity)
         val b = Button(activity)
         b.text = text
@@ -399,13 +499,8 @@ object Ui {
         b.typeface = Typeface.DEFAULT_BOLD
         b.isAllCaps = false
         b.setTextColor(Color.WHITE)
-        val d = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(Color.parseColor("#D93025"), Color.parseColor("#B3261E"))
-        )
-        d.shape = GradientDrawable.RECTANGLE
-        d.cornerRadius = CONTROL_RADIUS * densityScale
-        b.background = d
+        b.background = rounded(DANGER, CONTROL_RADIUS)
+        applyIcon(b, activity, iconRes, Color.WHITE)
         b.setOnClickListener(onClick)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -417,11 +512,11 @@ object Ui {
     }
 
     /** The official app logo as a cleanly rounded image (res/drawable-nodpi/logo.webp). */
-    fun logoImage(activity: Activity, sizeDp: Int): android.widget.ImageView {
+    fun logoImage(activity: Activity, sizeDp: Int): ImageView {
         noteDensity(activity)
-        val iv = android.widget.ImageView(activity)
+        val iv = ImageView(activity)
         iv.setImageResource(R.drawable.logo)
-        iv.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+        iv.scaleType = ImageView.ScaleType.CENTER_CROP
         val size = dp(activity, sizeDp)
         iv.layoutParams = LinearLayout.LayoutParams(size, size)
         val radius = dp(activity, 18).toFloat()
@@ -435,7 +530,7 @@ object Ui {
         return iv
     }
 
-    /** Small pill chip — steps, badges, trust markers (light-blue tint, dark-blue text). */
+    /** Small pill chip — steps, badges (light-mint fill, dark-green text). */
     fun chip(activity: Activity, text: String): TextView {
         noteDensity(activity)
         val tv = TextView(activity)
@@ -443,7 +538,7 @@ object Ui {
         tv.setTextColor(ACCENT_DEEP)
         tv.textSize = 13.5f
         tv.typeface = Typeface.DEFAULT_BOLD
-        tv.background = rounded(ACCENT_TINT, 999, Color.parseColor("#C2D7F7"))
+        tv.background = rounded(ACCENT_TINT, 999)
         tv.setPadding(dp(activity, 12), dp(activity, 7), dp(activity, 12), dp(activity, 7))
         return tv
     }
