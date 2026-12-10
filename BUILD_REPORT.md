@@ -1,5 +1,55 @@
 # Build Report — APK Builder
 
+## V1.7 (2026-12-10) — TARGETED FIX: editor draw crash (scrollbar NPE), root cause PROVEN by the V1.6 console
+
+The V1.6 in-app console + crash log did exactly what they were shipped
+for. On the user's phone, `EditorActivity` logged `buildEditor done`
+and `applyMode done — editor shown`, then ~60 ms later crashed during
+drawing:
+
+```
+java.lang.NullPointerException: Attempt to invoke virtual method
+'android.widget.ScrollBarDrawable android.widget.ScrollBarDrawable.mutate()'
+on a null object reference
+    at android.view.View.onDrawScrollBars(View.java:23871)
+    ... at android.widget.ScrollView.draw(...)
+```
+
+**Root cause (proven, not guessed):** `Ui.codeInput()` — added in
+V1.4 — configured the code EditTexts with
+`isVerticalScrollBarEnabled = true`,
+`scrollBarStyle = View.SCROLLBARS_INSIDE_INSET` and
+`isScrollbarFadingEnabled = false`, but never assigned any scrollbar
+thumb/track drawable. On the user's device the framework's
+`ScrollBarDrawable` therefore stayed null, and
+`View.onDrawScrollBars()` NPE'd on the editor's first draw. The editor
+is the only screen containing `codeInput` views, which is why
+MainActivity and the Chooser never crashed — and why the same bug
+presented as "chooser loops / exits to home" in V1.4/V1.5: the editor
+activity died instantly every time it was opened.
+
+**Fix (`Ui.kt`, `codeInput` only):**
+
+* Removed the `scrollBarStyle = View.SCROLLBARS_INSIDE_INSET` line and
+  the `isScrollbarFadingEnabled = false` line.
+* The scrollbar is now enabled ONLY on API 29+, and only after an
+  explicit non-null thumb drawable (new `scrollbarThumb()` helper —
+  a small rounded `GradientDrawable` in `Ui.MUTED`) is assigned via
+  `verticalScrollbarThumbDrawable`. On API < 29 every scrollbar
+  property stays at its framework default.
+* Fixed 300dp height, monospace typeface, gravity and the
+  parent-touch-intercept listener are unchanged.
+* A comment in `codeInput` records why a custom scrollbar style /
+  fading must never be set without a thumb drawable.
+* Whole-source grep (`:app` + `:shell`) for `scrollBarStyle`,
+  `isScrollbarFadingEnabled`, `SCROLLBARS_*` and other scrollbar
+  setters: the pattern existed ONLY in `codeInput`; no other
+  occurrences to fix.
+
+All V1.6 features (in-app Console, CrashLog, fallback editors, AppLog
+points) are unchanged. This diagnosis exists only because V1.6 shipped
+the console/crash-log — the phone itself told us the exact exception.
+
 ## V1.6 (2026-12-10) — crash-proofing + self-diagnosis (CrashLog, fallback editors, in-app Console)
 
 User report on V1.5: tapping ANY chooser card black-flashes and returns
